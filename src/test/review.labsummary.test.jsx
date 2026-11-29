@@ -22,18 +22,19 @@ const markers = [
 
 describe('lab parsing', () => {
   it('does not read ratios or derived lipids as the marker they mention', () => {
-    for (const n of ['Total Cholesterol/HDL Ratio', 'LDL/HDL ratio', 'Chol/HDL', 'Non-HDL Cholesterol', 'VLDL']) expect(matchMarker(n)).toBeNull();
+    for (const n of ['Total Cholesterol/HDL Ratio', 'LDL/HDL ratio', 'Chol/HDL', 'Non-HDL Cholesterol', 'VLDL']) expect(['hdl', 'ldl', 'total_cholesterol']).not.toContain(matchMarker(n));
+    expect(matchMarker('LDL/HDL ratio')).toBe('ldl_hdl_ratio');
     expect(matchMarker('HDL Cholesterol')).toBe('hdl');
     expect(matchMarker('HbA1c / Glycated haemoglobin')).toBe('hba1c');
     // A report saved before the fix, with a wrong id stored, is corrected when read.
     const stored = sanitizeLabs({ markers: [{ id: 'hdl', name: 'TC/HDL ratio', value: 6.5 }, { name: 'HDL', value: 35 }] });
-    expect(stored.markers[0].id).toBeNull();
+    expect(stored.markers[0].id).toBe('chol_hdl_ratio');
   });
 
   it('counts a repeated test once and groups results by body system', () => {
     const { flagged } = analyzeLabs({ markers }, 'male');
-    expect(flagged.map((r) => r.id)).toEqual(['total_cholesterol', 'hdl', 'ldl', 'triglycerides', 'vitamin_d', 'crp']);
-    expect(groupResults(flagged).map((g) => [g.id, g.items.length])).toEqual([['lipids', 4], ['vitamins', 1], ['inflammation', 1]]);
+    expect(flagged.map((r) => r.id)).toEqual(['total_cholesterol', 'hdl', 'chol_hdl_ratio', 'ldl_hdl_ratio', 'non_hdl', 'ldl', 'triglycerides', 'vitamin_d', 'crp']);
+    expect(groupResults(flagged).map((g) => [g.id, g.items.length])).toEqual([['lipids', 7], ['vitamins', 1], ['inflammation', 1]]);
     expect(flaggedHeadline(flagged)).toBe('Mostly cholesterol & blood fats, plus low vitamin D and raised inflammation.');
   });
 });
@@ -42,7 +43,7 @@ describe('summary card', () => {
   it('shows a one-line headline and grouped results instead of a run-on sentence', async () => {
     const report = { id: 'r1', date: '2026-08-11', source: 'upload', markers };
     render(<HealthView reports={[report]} profile={{ ...DEFAULT_PROFILE, sex: 'male' }} apiKey="" onSave={vi.fn()} onDelete={vi.fn()} onExtract={vi.fn()} onAnalyze={vi.fn()} />);
-    expect(screen.getByRole('heading', { name: '6 results to work on' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '9 results to work on' })).toBeInTheDocument();
     expect(screen.getByText(/Mostly cholesterol & blood fats/)).toBeInTheDocument();
     expect(screen.queryByText(/HDL cholesterol is low, HDL cholesterol is low/)).not.toBeInTheDocument();
     const row = screen.getByRole('button', { name: /^Vitamin D \(25-OH\): 18 ng\/mL, Low/ });

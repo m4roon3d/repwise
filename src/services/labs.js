@@ -11,6 +11,9 @@ const COUNT = {
   'x10^3/ul': (v) => v, '10^3/ul': (v) => v, 'thou/ul': (v) => v, 'k/ul': (v) => v, 'x10^9/l': (v) => v, '10^9/l': (v) => v, 'thou/cumm': (v) => v, '10^3/cumm': (v) => v, 'x10^3/cumm': (v) => v,
   '/cumm': PER_UL, 'cells/cumm': PER_UL, '/ul': PER_UL, 'cells/ul': PER_UL, '/mm3': PER_UL, 'cells/mm3': PER_UL, '/cmm': PER_UL, 'cells/cmm': PER_UL, '/c.mm': PER_UL,
 };
+/** A calculated line ("LDL/HDL ratio", "VLDL"): matched by pattern so it never borrows a real marker's identity. */
+const D = (id, name, unit, pattern, range, extra = {}) => M(id, name, unit, [], { derived: true, pattern, ranges: () => range, ...extra });
+
 /** White-cell differential: a % entry and an absolute-count entry. */
 const DIFF = (id, label, names, pct, abs) => [
   M(id, `${label} %`, '%', names, { ranges: () => ({ low: pct[0], high: pct[1] }), pctOnly: true }),
@@ -293,21 +296,115 @@ export const MARKERS = [
     ranges: () => ({ low: 68, high: 114 }),
     note: 'glucose',
   }),
+  // ---- More vitamins (ranges vary by method; the lab's printed range wins) ----
+  M('vitamin_a', 'Vitamin A (retinol)', 'ng/mL', ['vitamin a', 'retinol', 'vit a'], {
+    convert: { 'ug/l': (v) => v, 'mg/l': (v) => v * 1000, 'ug/dl': (v) => v * 10, 'umol/l': (v) => v * 286.5 },
+    ranges: () => ({ low: 300, high: 800 }),
+  }),
+  M('vitamin_e', 'Vitamin E', 'mg/L', ['vitamin e', 'tocopherol', 'alpha tocopherol', 'vit e'], {
+    convert: { 'ug/ml': (v) => v, 'ng/ml': (v) => v / 1000, 'mg/dl': (v) => v * 10, 'umol/l': (v) => v / 2.322 },
+    ranges: () => ({ low: 5.5, high: 17 }),
+  }),
+  M('vitamin_k', 'Vitamin K', 'ng/mL', ['vitamin k', 'vitamin k1', 'phylloquinone', 'vit k'], {
+    convert: { 'ug/l': (v) => v, 'nmol/l': (v) => v / 2.22 },
+    ranges: () => ({ low: 0.1, high: 2.2 }),
+  }),
+  M('vitamin_b1', 'Vitamin B1 (thiamine)', 'ng/mL', ['vitamin b1', 'thiamine', 'thiamin', 'vit b1'], {
+    convert: { 'ug/l': (v) => v },
+    ranges: () => ({ low: 0.5, high: 4.0 }),
+  }),
+  M('vitamin_b2', 'Vitamin B2 (riboflavin)', 'ng/mL', ['vitamin b2', 'riboflavin', 'vit b2'], {
+    convert: { 'ug/l': (v) => v },
+    ranges: () => ({ low: 1.6, high: 68.2 }),
+  }),
+  M('vitamin_b3', 'Vitamin B3 (niacin)', 'ng/mL', ['vitamin b3', 'niacin', 'nicotinic acid', 'vit b3'], {
+    convert: { 'ug/l': (v) => v },
+    ranges: () => ({ low: 0.5, high: 8.45 }),
+  }),
+  M('vitamin_b5', 'Vitamin B5 (pantothenic acid)', 'ng/mL', ['vitamin b5', 'pantothenic acid', 'pantothenic', 'vit b5'], {
+    convert: { 'ug/l': (v) => v },
+    ranges: () => ({ low: 11, high: 150 }),
+  }),
+  M('vitamin_b6', 'Vitamin B6 (P5P)', 'ng/mL', ['vitamin b6', 'p5p', 'pyridoxal 5 phosphate', 'pyridoxal phosphate', 'plp', 'pyridoxine', 'vit b6'], {
+    convert: { 'ug/l': (v) => v, 'nmol/l': (v) => v / 4.05 },
+    ranges: () => ({ low: 5, high: 50 }),
+    low: { text: 'Low B6 can cause tiredness; chickpeas, bananas, potatoes, poultry and fish are good sources.', doctor: false },
+  }),
+  M('vitamin_b7', 'Vitamin B7 (biotin)', 'ng/mL', ['vitamin b7', 'biotin', 'vit b7'], {
+    convert: { 'ug/l': (v) => v },
+    ranges: () => ({ low: 0.2, high: 1.2 }),
+    high: { text: 'High biotin is almost always from supplements (hair/skin/nail products) and is harmless, but it can distort thyroid and heart tests. Stop it 2 to 3 days before blood tests.', doctor: false },
+  }),
+  // ---- Minerals ----
+  M('zinc', 'Zinc', 'µg/dL', ['zinc', 'serum zinc', 's. zinc'], {
+    convert: { 'umol/l': (v) => v * 6.54, 'ug/dl': (v) => v },
+    ranges: () => ({ low: 60, high: 120 }),
+    low: { text: 'Low zinc can slow recovery and affect immunity; meat, eggs, seeds, nuts and dal help.', doctor: false },
+  }),
+  M('copper', 'Copper', 'µg/dL', ['copper', 'serum copper', 's. copper'], {
+    convert: { 'umol/l': (v) => v * 6.355, 'ug/dl': (v) => v },
+    ranges: () => ({ low: 70, high: 140 }),
+  }),
+  M('magnesium', 'Magnesium', 'mg/dL', ['magnesium', 'serum magnesium', 's. magnesium'], {
+    convert: { 'mmol/l': (v) => v * 2.43, 'meq/l': (v) => v * 1.215 },
+    ranges: () => ({ low: 1.7, high: 2.4 }),
+    low: { text: 'Low magnesium can cause cramps and poor sleep; nuts, seeds, greens and whole grains help.', doctor: false },
+  }),
+  M('uibc', 'UIBC (unsaturated iron binding)', 'µg/dL', ['uibc', 'unsaturated iron binding capacity', 'unsat iron binding capacity'], {
+    convert: { 'umol/l': (v) => v * 5.585, 'ug/dl': (v) => v },
+    ranges: () => ({ low: 150, high: 375 }),
+  }),
+  // ---- Heart risk extras ----
+  M('lpa', 'Lipoprotein (a)', 'mg/dL', ['lipoprotein a', 'lp a', 'lpa', 'lipoprotein little a'], {
+    ranges: () => ({ low: 0, high: 30 }),
+    high: { text: 'Lp(a) is mostly genetic and raises heart risk; exercise does not lower it much, so your doctor may focus on lowering LDL instead.', doctor: true, note: 'cardio' },
+  }),
+  M('lp_pla2', 'Lp-PLA2 (artery inflammation)', 'nmol/min/mL', ['lp pla2', 'lppla2', 'lipoprotein associated phospholipase a2', 'plac'], {
+    ranges: () => ({ low: 0, high: 225 }),
+    high: { text: 'Lp-PLA2 is a marker of inflammation in the arteries; regular cardio and lower LDL help.', doctor: true, note: 'cardio' },
+  }),
+  M('lipase', 'Lipase (pancreas)', 'U/L', ['lipase', 'serum lipase', 's. lipase'], {
+    convert: { 'iu/l': (v) => v },
+    ranges: () => ({ low: 0, high: 60 }),
+    high: { text: 'Lipase is above range; this is a pancreas marker worth showing your doctor.', doctor: true },
+  }),
+  // ---- Hormones ----
+  M('insulin_fasting', 'Insulin, fasting', 'µIU/mL', ['insulin', 'fasting insulin', 'insulin fasting', 'serum insulin'], {
+    convert: { 'uiu/ml': (v) => v, 'miu/l': (v) => v, 'uu/ml': (v) => v, 'pmol/l': (v) => v / 6 },
+    ranges: () => ({ low: 2, high: 25 }),
+    exclude: /\b(pp|post|random)\b/,
+    high: { text: 'High fasting insulin is an early sign of insulin resistance. Strength training and post-meal walks improve it.', doctor: true, note: 'glucose' },
+  }),
+  M('testosterone', 'Testosterone, total', 'ng/dL', ['testosterone', 'total testosterone', 'testosterone total', 'serum testosterone'], {
+    convert: { 'nmol/l': (v) => v * 28.84, 'ng/ml': (v) => v * 100 },
+    ranges: (sex) => (sex === 'female' ? { low: 15, high: 70 } : { low: 264, high: 916 }),
+    exclude: /free|bioavailable/,
+    low: { text: 'Testosterone is below range. Poor sleep, high body fat, stress and illness all lower it. Ask your doctor to repeat it on an early-morning sample before acting on it.', doctor: true },
+  }),
+  // ---- Calculated ratios and lipid fractions (matched by pattern, not alias) ----
+  D('non_hdl', 'Non-HDL cholesterol', 'mg/dL', /\bnon\s*hdl\b/, { low: 0, high: 159 }, { convert: { 'mmol/l': (v) => v * 38.67 }, high: { text: 'Non-HDL (all the "bad" cholesterol together) is high. Cardio, fibre and fewer fried foods help.', doctor: false, note: 'cardio' } }),
+  D('vldl', 'VLDL cholesterol', 'mg/dL', /\bvldl\b/, { low: 5, high: 40 }, { convert: { 'mmol/l': (v) => v * 38.67 }, high: { text: 'VLDL tracks triglycerides; cutting sugar, refined carbs and alcohol brings it down.', doctor: false, note: 'cardio' } }),
+  D('ldl_hdl_ratio', 'LDL / HDL ratio', 'ratio', /\bldl( cholesterol| c)?\s+hdl\b/, { low: 0, high: 3.5 }, { high: { text: 'More LDL relative to HDL than ideal. Cardio raises HDL; diet and cardio lower LDL.', doctor: false, note: 'cardio' } }),
+  D('hdl_ldl_ratio', 'HDL / LDL ratio', 'ratio', /\bhdl( cholesterol| c)?\s+ldl\b/, { low: 0.3, high: 1000 }),
+  D('trig_hdl_ratio', 'Triglyceride / HDL ratio', 'ratio', /\b(trig\w*|tg)( cholesterol)?\s+hdl\b/, { low: 0, high: 3 }, { high: { text: 'A high triglyceride-to-HDL ratio often goes with insulin resistance. Cutting sugar and refined carbs and adding cardio both help.', doctor: false, note: 'cardio' } }),
+  D('chol_hdl_ratio', 'Total cholesterol / HDL ratio', 'ratio', /\b(tc|total cholesterol|cholesterol|chol)\s+hdl\b/, { low: 0, high: 5 }, { high: { text: 'Total cholesterol is high compared with HDL. Cardio and a fibre-rich diet improve this.', doctor: false, note: 'cardio' } }),
+  D('ag_ratio', 'Albumin / globulin ratio', 'ratio', /\b(alb\w*|a)\s+(glob\w*|g)\b/, { low: 0.9, high: 2.0 }),
+  D('ast_alt_ratio', 'SGOT / SGPT ratio', 'ratio', /\b(sgot|ast)\s+(sgpt|alt)\b/, { low: 0, high: 2 }),
 ];
 
 export const MARKER_MAP = Object.fromEntries(MARKERS.map((m) => [m.id, m]));
 
 /** Body systems, in the order the Health tab shows them. */
 export const MARKER_GROUPS = [
-  { id: 'lipids', label: 'Cholesterol & blood fats', short: 'cholesterol', ids: ['total_cholesterol', 'ldl', 'hdl', 'triglycerides', 'homocysteine'] },
-  { id: 'sugar', label: 'Blood sugar', short: 'blood sugar', ids: ['fasting_glucose', 'pp_glucose', 'hba1c', 'eag'] },
-  { id: 'vitamins', label: 'Vitamins', short: 'vitamins', ids: ['vitamin_d', 'vitamin_b12', 'folate'] },
-  { id: 'blood', label: 'Iron & blood', short: 'iron', ids: ['hemoglobin', 'ferritin', 'iron', 'tibc', 'tsat'] },
+  { id: 'lipids', label: 'Cholesterol & blood fats', short: 'cholesterol', ids: ['total_cholesterol', 'ldl', 'hdl', 'triglycerides', 'non_hdl', 'vldl', 'chol_hdl_ratio', 'ldl_hdl_ratio', 'hdl_ldl_ratio', 'trig_hdl_ratio', 'lpa', 'lp_pla2', 'homocysteine'] },
+  { id: 'sugar', label: 'Blood sugar', short: 'blood sugar', ids: ['fasting_glucose', 'pp_glucose', 'hba1c', 'eag', 'insulin_fasting'] },
+  { id: 'vitamins', label: 'Vitamins', short: 'vitamins', ids: ['vitamin_d', 'vitamin_b12', 'folate', 'vitamin_a', 'vitamin_e', 'vitamin_k', 'vitamin_b1', 'vitamin_b2', 'vitamin_b3', 'vitamin_b5', 'vitamin_b6', 'vitamin_b7'] },
+  { id: 'blood', label: 'Iron & blood', short: 'iron', ids: ['hemoglobin', 'ferritin', 'iron', 'tibc', 'uibc', 'tsat'] },
   { id: 'cbc', label: 'Blood count', short: 'blood count', ids: ['rbc', 'hematocrit', 'mcv', 'mch', 'mchc', 'rdw', 'wbc', 'neutrophils', 'lymphocytes', 'monocytes', 'eosinophils', 'basophils', 'neutrophils_abs', 'lymphocytes_abs', 'monocytes_abs', 'eosinophils_abs', 'basophils_abs', 'platelets', 'mpv'] },
-  { id: 'thyroid', label: 'Thyroid', short: 'thyroid', ids: ['tsh', 't3', 't4', 'ft3', 'ft4'] },
+  { id: 'thyroid', label: 'Thyroid & hormones', short: 'thyroid', ids: ['tsh', 't3', 't4', 'ft3', 'ft4', 'testosterone'] },
   { id: 'inflammation', label: 'Inflammation', short: 'inflammation', ids: ['crp', 'esr'], groupWord: true },
-  { id: 'liver', label: 'Liver', short: 'liver', ids: ['bilirubin_total', 'bilirubin_direct', 'bilirubin_indirect', 'ast', 'alt', 'alp', 'ggt', 'total_protein', 'albumin', 'globulin'] },
-  { id: 'kidney', label: 'Kidney & minerals', short: 'kidney', ids: ['creatinine', 'urea', 'bun', 'uric_acid', 'egfr', 'calcium', 'phosphorus', 'sodium', 'potassium', 'chloride'] },
+  { id: 'liver', label: 'Liver & pancreas', short: 'liver', ids: ['bilirubin_total', 'bilirubin_direct', 'bilirubin_indirect', 'ast', 'alt', 'ast_alt_ratio', 'alp', 'ggt', 'total_protein', 'albumin', 'globulin', 'ag_ratio', 'lipase'] },
+  { id: 'kidney', label: 'Kidney & minerals', short: 'kidney', ids: ['creatinine', 'urea', 'bun', 'uric_acid', 'egfr', 'calcium', 'phosphorus', 'magnesium', 'zinc', 'copper', 'sodium', 'potassium', 'chloride'] },
 ];
 const GROUP_OF = Object.fromEntries(MARKER_GROUPS.flatMap((g) => g.ids.map((id) => [id, g.id])));
 export const groupOf = (id) => GROUP_OF[id] || 'other';
@@ -351,6 +448,7 @@ export function isDerivedName(name) {
 const norm = (s) =>
   String(s || '')
     .toLowerCase()
+    .replace(/([a-z])-(\d)/g, '$1$2')
     .replace(/[()[\],:/-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -359,7 +457,8 @@ const norm = (s) =>
 export function matchMarker(name, unit) {
   const n = norm(name);
   // Urine tests share names with blood tests ("urine creatinine") but not their ranges.
-  if (!n || isDerivedName(name) || /\b(urine|urinary)\b/.test(n)) return null;
+  if (!n || /\b(urine|urinary)\b/.test(n)) return null;
+  if (isDerivedName(name)) return MARKERS.find((m) => m.derived && m.pattern.test(n))?.id || null;
   let best = null;
   for (const m of MARKERS) {
     for (const a of m.aliases) {
@@ -433,9 +532,14 @@ export function assessByLabRange(value, range, markerId) {
 }
 
 /** Status of one marker value: { status: 'low'|'normal'|'high', band?, text?, doctor?, rpeCap?, note? }. */
-export function assessMarker(markerId, canonicalValue, sex) {
+export function assessMarker(markerId, canonicalValue, sex, labRangeCanonical) {
   const m = MARKER_MAP[markerId];
   if (!m || !Number.isFinite(canonicalValue)) return null;
+  if (labRangeCanonical) {
+    const a = assessByLabRange(canonicalValue, labRangeCanonical, markerId);
+    const band = a?.status === 'high' ? (m.bands || []).find((b) => canonicalValue >= b.min)?.label : undefined;
+    return band ? { ...a, band } : a;
+  }
   const { low, high } = m.ranges(sex);
   const band = (m.bands || []).find((b) => canonicalValue >= b.min)?.label;
   if (canonicalValue < low) return { status: 'low', ...(m.low || {}), range: { low, high } };
@@ -451,7 +555,7 @@ export function analyzeLabs(labs, sex) {
   const results = [];
   const seen = new Set();
   for (const e of labs?.markers || []) {
-    const id = isDerivedName(e.name) ? null : (MARKER_MAP[e.id] ? e.id : null) || matchMarker(e.name, e.unit);
+    const id = validStoredId(e) || matchMarker(e.name, e.unit);
     // A report can print the same test twice (summary + detail page): count it once.
     if (id && seen.has(id)) continue;
     if (id) seen.add(id);
@@ -459,7 +563,12 @@ export function analyzeLabs(labs, sex) {
     // Built-in ranges when the unit is understood; otherwise the lab's own printed range.
     const useBuiltIn = id && (unitKnown(id, e.unit) || MARKER_MAP[id].guess || !ref);
     const canonical = useBuiltIn ? toCanonical(id, e.value, e.unit) : ref ? Number(e.value) : null;
-    const a = useBuiltIn ? assessMarker(id, canonical, sex) : assessByLabRange(e.value, ref, id);
+    // The report's own printed range takes priority over the app's typical range.
+    const refCanonical =
+      useBuiltIn && ref
+        ? { low: ref.low ? toCanonical(id, ref.low, e.unit) : 0, high: ref.high >= 1000 ? 1000 : toCanonical(id, ref.high, e.unit) }
+        : null;
+    const a = useBuiltIn ? assessMarker(id, canonical, sex, refCanonical) : assessByLabRange(e.value, ref, id);
     results.push({
       id,
       name: id ? MARKER_MAP[id].name : e.name,
@@ -484,6 +593,25 @@ export function analyzeLabs(labs, sex) {
 
 const MAX_MARKERS = 150;
 
+/** A saved id is trusted only if it fits the line: ratios once saved as "HDL" are re-matched. */
+function validStoredId(e) {
+  const m = typeof e?.id === 'string' ? MARKER_MAP[e.id] : null;
+  return m && !!m.derived === isDerivedName(e.name) ? m.id : null;
+}
+
+/** "3.5 - 5.2", "< 200", "Upto 30", "> 40" → { low, high }. Null when absent or ambiguous. */
+export function parseRefText(text) {
+  const t = String(text || '').replace(/[–—−]/g, '-').replace(/,(?=\d{3}\b)/g, '').toLowerCase();
+  if (!t.trim()) return null;
+  const ranges = [...t.matchAll(/(\d*\.?\d+)\s*(?:-|to)\s*(\d*\.?\d+)/g)];
+  if (ranges.length === 1) return { low: Number(ranges[0][1]), high: Number(ranges[0][2]) };
+  if (ranges.length > 1) return null;
+  const hi = [...t.matchAll(/(?:<=?|≤|up\s*to|less than|below|under)\s*(\d*\.?\d+)/g)];
+  const lo = [...t.matchAll(/(?:>=?|≥|more than|above|greater than|over)\s*(\d*\.?\d+)/g)];
+  if (hi.length + lo.length !== 1) return null;
+  return hi.length ? { low: null, high: Number(hi[0][1]) } : { low: Number(lo[0][1]), high: null };
+}
+
 export function sanitizeLabs(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.markers)) return null;
   const markers = raw.markers
@@ -491,10 +619,14 @@ export function sanitizeLabs(raw) {
     .slice(0, MAX_MARKERS)
     .map((m) => {
       const unit = typeof m.unit === 'string' ? m.unit.trim().slice(0, 20) : '';
-      const id = isDerivedName(m.name) ? null : typeof m.id === 'string' && MARKER_MAP[m.id] ? m.id : matchMarker(m.name, unit);
+      const id = validStoredId(m) || matchMarker(m.name, unit);
       const num = (x) => (x === null || x === undefined || x === '' || !Number.isFinite(Number(x)) ? null : Number(x));
       let refLow = num(m.refLow ?? m.ref_low);
       let refHigh = num(m.refHigh ?? m.ref_high);
+      if (refLow == null && refHigh == null) {
+        const parsed = parseRefText(m.refText ?? m.ref_text);
+        if (parsed) ({ low: refLow, high: refHigh } = { low: parsed.low, high: parsed.high });
+      }
       if (refLow != null && refHigh != null && refLow > refHigh) refLow = refHigh = null;
       return {
         id: id || null,

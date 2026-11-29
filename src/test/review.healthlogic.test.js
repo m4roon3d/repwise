@@ -120,7 +120,7 @@ describe('blood report analysis', () => {
   });
   it('sanitizes untrusted data and keeps unknown tests without judging them', () => {
     expect(sanitizeLabs({ markers: [{ name: 'x', value: 'abc' }] })).toBeNull();
-    const l = sanitizeLabs({ markers: [{ name: 'Lipoprotein (a)', value: 25, unit: 'mg/dL' }, { name: 'Vitamin D', value: 14, unit: 'ng/mL' }], image: 'BASE64' });
+    const l = sanitizeLabs({ markers: [{ name: 'Cystatin C', value: 0.9, unit: 'mg/L' }, { name: 'Vitamin D', value: 14, unit: 'ng/mL' }], image: 'BASE64' });
     expect(JSON.stringify(l)).not.toContain('BASE64');
     const a = analyzeLabs(l);
     expect(a.results[0].status).toBe('unknown');

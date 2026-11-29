@@ -22,10 +22,11 @@ describe('blood report coverage', () => {
     expect(matchMarker('Mean Corpuscular Hemoglobin Concentration')).toBe('mchc');
     expect(matchMarker('Hemoglobin A1c')).toBe('hba1c');
     expect(matchMarker('Urine Creatinine')).toBeNull();
-    expect(matchMarker('Vitamin K')).toBeNull();
+    expect(matchMarker('Vitamin K')).toBe('vitamin_k');
+    expect(matchMarker('Free Testosterone')).toBeNull();
     expect(matchMarker('Platelet Distribution Width')).toBeNull();
     expect(matchMarker('RDW-SD')).toBeNull();
-    expect(matchMarker('UIBC')).toBeNull();
+    expect(matchMarker('UIBC')).toBe('uibc');
     expect(matchMarker('Neutrophils', 'cells/cumm')).toBe('neutrophils_abs');
     expect(matchMarker('Absolute Lymphocyte Count', '10^3/µL')).toBe('lymphocytes_abs');
   });
@@ -40,17 +41,17 @@ describe('blood report coverage', () => {
   it("uses the lab's printed range for tests the app does not know", () => {
     const labs = sanitizeLabs({
       markers: [
-        { name: 'Lipoprotein (a)', value: 45, unit: 'mg/dL', ref_high: 30 },
-        { name: 'VLDL', value: 28, unit: 'mg/dL', ref_low: 5, ref_high: 40 },
-        { name: 'Insulin', value: 9, unit: 'µIU/mL' },
+        { name: 'Apolipoprotein B', value: 140, unit: 'mg/dL', ref_high: 130 },
+        { name: 'Cystatin C', value: 0.8, unit: 'mg/L', ref_low: 0.5, ref_high: 1.0 },
+        { name: 'Anti-TPO', value: 9, unit: 'IU/mL' },
         { name: 'Bad range', value: 9, unit: 'x', ref_low: 10, ref_high: 2 },
       ],
     });
-    expect(labs.markers[0]).toMatchObject({ refHigh: 30 });
+    expect(labs.markers[0]).toMatchObject({ refHigh: 130 });
     expect(labs.markers[3].refLow).toBeUndefined();
     const { results, flagged } = analyzeLabs(labs, 'male');
     expect(results.map((r) => r.status)).toEqual(['high', 'normal', 'unknown', 'unknown']);
-    expect(results[0]).toMatchObject({ rangeSource: 'lab', range: { low: 0, high: 30 } });
+    expect(results[0]).toMatchObject({ rangeSource: 'lab', range: { low: 0, high: 130 } });
     expect(flagged).toHaveLength(1);
     expect(groupResults(flagged)[0].id).toBe('other');
   });
@@ -72,5 +73,40 @@ describe('blood report coverage', () => {
   it('keeps long reports (over 60 lines)', () => {
     const markers = Array.from({ length: 90 }, (_, i) => ({ name: `Test ${i}`, value: i, unit: '' }));
     expect(sanitizeLabs({ markers }).markers).toHaveLength(90);
+  });
+});
+
+describe('specialised panels (vitamins, ratios, hormones)', () => {
+  it('assesses the vitamin, mineral, ratio and hormone lines from a full-body panel', async () => {
+    const { parseRefText } = await import('../services/labs');
+    const rows = [
+      ['HDL / LDL RATIO', 0.28, 'Ratio', 'hdl_ldl_ratio'], ['TRIG / HDL RATIO', 5.56, 'Ratio', 'trig_hdl_ratio'], ['TC/ HDL CHOLESTEROL RATIO', 5.5, 'Ratio', 'chol_hdl_ratio'],
+      ['LDL / HDL RATIO', 3.5, 'Ratio', 'ldl_hdl_ratio'], ['NON-HDL CHOLESTEROL', 186, 'mg/dL', 'non_hdl'], ['VLDL CHOLESTEROL', 46.18, 'mg/dL', 'vldl'],
+      ['VITAMIN B-12', 396, 'pg/mL', 'vitamin_b12'], ['VITAMIN E', 8859.3, 'ng/mL', 'vitamin_e'], ['VITAMIN B6/P5P', 13.98, 'ng/mL', 'vitamin_b6'],
+      ['UNSAT.IRON-BINDING CAPACITY(UIBC)', 313.5, 'µg/dL', 'uibc'], ['TESTOSTERONE', 224, 'ng/dL', 'testosterone'], ['SGOT / SGPT RATIO', 0.85, 'Ratio', 'ast_alt_ratio'],
+      ['SERUM ALB/GLOBULIN RATIO', 1.27, 'Ratio', 'ag_ratio'], ['LP-PLA2', 181, 'nmol/min/mL', 'lp_pla2'], ['Lipoprotein (a) [Lp(a)]', 6.32, 'mg/dL', 'lpa'],
+      ['INSULIN - FASTING', 16.24, 'µIU/mL', 'insulin_fasting'], ['SERUM ZINC', 68.98, 'µg/dL', 'zinc'], ['MAGNESIUM', 1.8, 'mg/dL', 'magnesium'],
+    ];
+    for (const [n, , u, id] of rows) expect([n, matchMarker(n, u)]).toEqual([n, id]);
+    const { results } = analyzeLabs({ markers: rows.map(([name, value, unit]) => ({ name, value, unit })) }, 'male');
+    expect(results.filter((r) => r.status === 'unknown')).toEqual([]);
+    expect(results.find((r) => r.id === 'vitamin_e')).toMatchObject({ canonical: 8.86, status: 'normal' });
+    expect(results.find((r) => r.id === 'testosterone').status).toBe('low');
+    expect(parseRefText('Male: 13-17 Female: 12-15')).toBeNull();
+    expect(parseRefText('< 200')).toEqual({ low: null, high: 200 });
+  });
+
+  it("lets the report's printed range override the app's typical range", () => {
+    const { results } = analyzeLabs({ markers: [{ name: 'Vitamin B7/Biotin', value: 1.29, unit: 'ng/mL', refLow: 0.2, refHigh: 1.5 }] });
+    expect(results[0]).toMatchObject({ id: 'vitamin_b7', status: 'normal', rangeSource: 'lab' });
+  });
+
+  it('reads the range from printed text when Gemini leaves the numbers empty', () => {
+    const l = sanitizeLabs({ markers: [{ name: 'UREA / SR.CREATININE RATIO', value: 20.56, unit: 'Ratio', ref_text: '< 52', ref_low: null, ref_high: null }] });
+    expect(analyzeLabs(l).results[0]).toMatchObject({ status: 'normal', rangeSource: 'lab' });
+  });
+
+  it('requires the range fields so Gemini does not skip them', () => {
+    expect(LAB_REPORT_SCHEMA.properties.markers.items.required).toEqual(expect.arrayContaining(['ref_text', 'ref_low', 'ref_high']));
   });
 });
