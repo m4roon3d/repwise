@@ -42,6 +42,28 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('targets', () => {
+  it('uses the newer blood markers: lipid fractions, insulin, liver, uric acid, testosterone', () => {
+    const plain = computeTargets(base(), null);
+    const t = computeTargets(
+      base({
+        labs: labs([
+          { name: 'Non-HDL Cholesterol', value: 186, unit: 'mg/dL' },
+          { name: 'VLDL Cholesterol', value: 46, unit: 'mg/dL' },
+          { name: 'Insulin - Fasting', value: 30, unit: 'µIU/mL' },
+          { name: 'GGT', value: 80, unit: 'U/L' },
+          { name: 'Uric Acid', value: 8.1, unit: 'mg/dL' },
+          { name: 'Testosterone', value: 224, unit: 'ng/dL' },
+        ]),
+      }),
+      null
+    );
+    const ids = t.notes.map((n) => n.id);
+    expect(ids).toEqual(expect.arrayContaining(['lipids', 'tg', 'sugar', 'liver', 'uric', 'testosterone']));
+    expect(t.notes.find((n) => n.id === 'sugar').title).toBe('Fasting insulin is high');
+    expect(t.satFatMax).toBeLessThan(plain.satFatMax);
+    expect(t.waterL).toBeCloseTo(plain.waterL + 0.5, 5);
+    expect(t.carbs).toBeLessThanOrEqual(Math.round((t.kcal * 0.4) / 4 / 5) * 5 + 5);
+  });
   it('balance calories and macros and shift carbs between training and rest days', () => {
     const t = computeTargets(base(), null);
     expect(t.kcal).toBeGreaterThan(2300);

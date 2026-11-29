@@ -101,11 +101,17 @@ export function computeTargets(profile, plan) {
   // ---- The blood report.
   const results = p.labs?.markers?.length ? analyzeLabs(p.labs, p.sex).results : [];
   const flag = (id) => results.find((r) => r.id === id && (r.status === 'high' || r.status === 'low'))?.status;
-  const lipids = flag('ldl') === 'high' || flag('total_cholesterol') === 'high';
+  const anyHigh = (...ids) => ids.some((id) => flag(id) === 'high');
+  // Calculated lipid lines (non-HDL, VLDL, ratios) tell the same story as LDL and triglycerides.
+  const lipids = anyHigh('ldl', 'total_cholesterol', 'non_hdl', 'chol_hdl_ratio', 'ldl_hdl_ratio') || flag('hdl_ldl_ratio') === 'low';
   const lowHdl = flag('hdl') === 'low';
-  const highTg = flag('triglycerides') === 'high';
-  const sugar = conditions.includes('diabetes') || flag('hba1c') === 'high' || flag('fasting_glucose') === 'high';
-  const kidney = flag('creatinine') === 'high';
+  const highTg = anyHigh('triglycerides', 'vldl', 'trig_hdl_ratio');
+  const glucoseHigh = anyHigh('hba1c', 'fasting_glucose', 'pp_glucose', 'eag');
+  const insulinHigh = flag('insulin_fasting') === 'high';
+  const sugar = conditions.includes('diabetes') || glucoseHigh || insulinHigh;
+  const kidney = flag('creatinine') === 'high' || flag('egfr') === 'low';
+  const liver = anyHigh('alt', 'ggt');
+  const uricHigh = flag('uric_acid') === 'high';
 
   if (kidney) {
     gPerKg = Math.min(gPerKg, 0.8);
@@ -128,18 +134,26 @@ export function computeTargets(profile, plan) {
 
   const fibre = Math.max(round((kcal / 1000) * 14, 1), lipids || sugar || highTg ? 30 : 25);
   const satFatMax = round((kcal * (lipids ? 0.07 : 0.1)) / 9, 1);
-  const sugarMax = round((kcal * (highTg || sugar ? 0.05 : 0.1)) / 4, 1);
+  const sugarMax = round((kcal * (highTg || sugar || liver ? 0.05 : 0.1)) / 4, 1);
   const sodiumMax = conditions.includes('hypertension') ? 1500 : 2300;
-  const waterL = Math.round(kg * 0.035 * 10 + (trainingDays ? 5 : 0)) / 10;
+  const waterL = Math.round(kg * 0.035 * 10 + (trainingDays ? 5 : 0) + (uricHigh ? 5 : 0)) / 10;
 
   // ---- What to focus on, from the same inputs.
   if (lipids) note('lipids', 'Cholesterol is high', `Saturated fat capped at ${satFatMax} g a day. Favour oats, beans, lentils, nuts and olive or mustard oil; fewer fried foods, butter, ghee and processed meat.`);
   if (lowHdl) note('hdl', 'HDL is low', 'Regular cardio, nuts, seeds and oily fish (or flax and walnuts) help raise HDL. Avoid trans fats in packaged snacks.');
   if (highTg) note('tg', 'Triglycerides are high', `Added sugar capped at ${sugarMax} g a day. Cut sugary drinks, sweets and refined flour; limit alcohol.`);
-  if (sugar) note('sugar', 'Blood sugar needs care', 'Carbs are capped at 40% of calories and spread across meals, each with protein and fibre. Choose whole grains, dal and vegetables over white rice, bread and sweets.');
+  if (sugar) note('sugar', !glucoseHigh && !conditions.includes('diabetes') ? 'Fasting insulin is high' : 'Blood sugar needs care', 'Carbs are capped at 40% of calories and spread across meals, each with protein and fibre. Choose whole grains, dal and vegetables over white rice, bread and sweets.');
   if (flag('vitamin_d') === 'low') note('vitd', 'Vitamin D is low', 'Eggs, oily fish, fortified milk or plant milk, and 15–20 minutes of midday sun. Ask your doctor about a supplement.');
   if (flag('vitamin_b12') === 'low' || p.diet?.dietType === 'vegan') note('b12', p.diet?.dietType === 'vegan' ? 'Vitamin B12 on a vegan diet' : 'Vitamin B12 is low', 'Dairy, eggs, fish, or fortified foods; vegans usually need a B12 supplement. Ask your doctor.');
   if (flag('ferritin') === 'low' || flag('hemoglobin') === 'low') note('iron', 'Iron is low', 'Lentils, chickpeas, spinach, red meat or fish, with vitamin C (lemon, amla, citrus) at the same meal. Keep tea and coffee away from meals.');
+  if (liver) note('liver', 'Liver enzymes are raised', `Added sugar capped at ${sugarMax} g a day, and ideally no alcohol for now. Cut sugary drinks, sweets, fried snacks and refined flour; losing even 5% of body weight helps a fatty liver a lot.`);
+  if (uricHigh) note('uric', 'Uric acid is high', `Water target raised to ${waterL} L. Go easy on alcohol (especially beer), sugary and fruit-juice drinks, organ meats and shellfish. Dal, dairy, eggs and vegetables are fine.`);
+  if (flag('testosterone') === 'low') note('testosterone', 'Testosterone is low', 'Fat stays at about a quarter of your calories, which hormones need. Get enough zinc (eggs, meat, seeds, nuts) and vitamin D, sleep 7 to 9 hours, and avoid very large calorie cuts.');
+  if (flag('homocysteine') === 'high') note('hcy', 'Homocysteine is high', 'Folate and B12 bring it down: leafy greens, dal, eggs, dairy and fortified foods.');
+  if (flag('folate') === 'low') note('folate', 'Folate is low', 'Leafy greens, dal, chickpeas, beans and citrus each day.');
+  if (flag('vitamin_b6') === 'low') note('b6', 'Vitamin B6 is low', 'Chickpeas, bananas, potatoes, poultry, fish and nuts.');
+  if (flag('zinc') === 'low') note('zinc', 'Zinc is low', 'Eggs, meat, pumpkin seeds, cashews, chickpeas and dairy.');
+  if (flag('magnesium') === 'low') note('mg', 'Magnesium is low', 'Nuts, seeds, leafy greens, whole grains and dark chocolate.');
   if (flag('crp') === 'high') note('crp', 'Inflammation is raised', 'Whole foods, vegetables of many colours, omega-3 (fish, flax, walnuts) and fewer ultra-processed snacks.');
   if (conditions.includes('hypertension')) note('bp', 'Blood pressure', 'Sodium kept under 1,500 mg. Go easy on pickles, papad, packaged snacks and added salt; potassium-rich vegetables and fruit help.');
   if (pregnant) note('preg', 'Pregnancy', 'No calorie deficit. Folate, iron, calcium and iodine matter; avoid raw fish, undercooked eggs and meat, unpasteurised cheese and alcohol. Follow your midwife or doctor.');
