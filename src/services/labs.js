@@ -388,6 +388,14 @@ export const MARKERS = [
   D('hdl_ldl_ratio', 'HDL / LDL ratio', 'ratio', /\bhdl( cholesterol| c)?\s+ldl\b/, { low: 0.3, high: 1000 }),
   D('trig_hdl_ratio', 'Triglyceride / HDL ratio', 'ratio', /\b(trig\w*|tg)( cholesterol)?\s+hdl\b/, { low: 0, high: 3 }, { high: { text: 'A high triglyceride-to-HDL ratio often goes with insulin resistance. Cutting sugar and refined carbs and adding cardio both help.', doctor: false, note: 'cardio' } }),
   D('chol_hdl_ratio', 'Total cholesterol / HDL ratio', 'ratio', /\b(tc|total cholesterol|cholesterol|chol)\s+hdl\b/, { low: 0, high: 5 }, { high: { text: 'Total cholesterol is high compared with HDL. Cardio and a fibre-rich diet improve this.', doctor: false, note: 'cardio' } }),
+  D('bun_creat_ratio', 'BUN / creatinine ratio', 'ratio', /\b(bun|blood urea nitrogen|urea nitrogen)\b.*\bcreat/, { low: 10, high: 20 }, {
+    low: { text: 'A slightly low ratio is common and usually harmless (lighter protein intake or good hydration). It only matters alongside your other kidney results.', doctor: false },
+    high: { text: 'A high ratio is often just dehydration or a very high-protein diet; drink well and recheck.', doctor: false },
+  }),
+  D('urea_creat_ratio', 'Urea / creatinine ratio', 'ratio', /\burea\b.*\bcreat/, { low: 21, high: 43 }, {
+    low: { text: 'A slightly low ratio is common and usually harmless (lighter protein intake or good hydration). It only matters alongside your other kidney results.', doctor: false },
+    high: { text: 'A high ratio is often just dehydration or a very high-protein diet; drink well and recheck.', doctor: false },
+  }),
   D('ag_ratio', 'Albumin / globulin ratio', 'ratio', /\b(alb\w*|a)\s+(glob\w*|g)\b/, { low: 0.9, high: 2.0 }),
   D('ast_alt_ratio', 'SGOT / SGPT ratio', 'ratio', /\b(sgot|ast)\s+(sgpt|alt)\b/, { low: 0, high: 2 }),
 ];
@@ -404,7 +412,7 @@ export const MARKER_GROUPS = [
   { id: 'thyroid', label: 'Thyroid & hormones', short: 'thyroid', ids: ['tsh', 't3', 't4', 'ft3', 'ft4', 'testosterone'] },
   { id: 'inflammation', label: 'Inflammation', short: 'inflammation', ids: ['crp', 'esr'], groupWord: true },
   { id: 'liver', label: 'Liver & pancreas', short: 'liver', ids: ['bilirubin_total', 'bilirubin_direct', 'bilirubin_indirect', 'ast', 'alt', 'ast_alt_ratio', 'alp', 'ggt', 'total_protein', 'albumin', 'globulin', 'ag_ratio', 'lipase'] },
-  { id: 'kidney', label: 'Kidney & minerals', short: 'kidney', ids: ['creatinine', 'urea', 'bun', 'uric_acid', 'egfr', 'calcium', 'phosphorus', 'magnesium', 'zinc', 'copper', 'sodium', 'potassium', 'chloride'] },
+  { id: 'kidney', label: 'Kidney & minerals', short: 'kidney', ids: ['creatinine', 'urea', 'bun', 'urea_creat_ratio', 'bun_creat_ratio', 'uric_acid', 'egfr', 'calcium', 'phosphorus', 'magnesium', 'zinc', 'copper', 'sodium', 'potassium', 'chloride'] },
 ];
 const GROUP_OF = Object.fromEntries(MARKER_GROUPS.flatMap((g) => g.ids.map((id) => [id, g.id])));
 export const groupOf = (id) => GROUP_OF[id] || 'other';
@@ -601,7 +609,7 @@ function validStoredId(e) {
 
 /** "3.5 - 5.2", "< 200", "Upto 30", "> 40" → { low, high }. Null when absent or ambiguous. */
 export function parseRefText(text) {
-  const t = String(text || '').replace(/[–—−]/g, '-').replace(/,(?=\d{3}\b)/g, '').toLowerCase();
+  const t = String(text || '').replace(/[–—−]/g, '-').replace(/,(?=\d{3}\b)/g, '').replace(/(\d*\.?\d+)\s*:\s*1\b/g, '$1').toLowerCase();
   if (!t.trim()) return null;
   const ranges = [...t.matchAll(/(\d*\.?\d+)\s*(?:-|to)\s*(\d*\.?\d+)/g)];
   if (ranges.length === 1) return { low: Number(ranges[0][1]), high: Number(ranges[0][2]) };

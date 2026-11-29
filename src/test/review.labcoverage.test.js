@@ -110,3 +110,14 @@ describe('specialised panels (vitamins, ratios, hormones)', () => {
     expect(LAB_REPORT_SCHEMA.properties.markers.items.required).toEqual(expect.arrayContaining(['ref_text', 'ref_low', 'ref_high']));
   });
 });
+
+describe('kidney ratios', () => {
+  it('assesses urea and BUN to creatinine ratios and reads "9:1 - 23:1" ranges', async () => {
+    const { parseRefText } = await import('../services/labs');
+    expect(matchMarker('BUN / SR.CREATININE RATIO')).toBe('bun_creat_ratio');
+    expect(matchMarker('UREA / SR.CREATININE RATIO')).toBe('urea_creat_ratio');
+    expect(parseRefText('9:1 - 23:1')).toEqual({ low: 9, high: 23 });
+    const { results } = analyzeLabs({ markers: [{ name: 'BUN / SR.CREATININE RATIO', value: 9.61, unit: 'Ratio', refLow: 9, refHigh: 23 }] });
+    expect(results[0]).toMatchObject({ status: 'normal', rangeSource: 'lab' });
+  });
+});
