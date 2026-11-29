@@ -184,6 +184,8 @@ export const LAB_REPORT_SCHEMA = {
           name: { type: Type.STRING },
           value: { type: Type.NUMBER },
           unit: { type: Type.STRING },
+          ref_low: { type: Type.NUMBER, nullable: true },
+          ref_high: { type: Type.NUMBER, nullable: true },
         },
         required: ['name', 'value'],
       },

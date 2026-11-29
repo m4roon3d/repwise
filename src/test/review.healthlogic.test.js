@@ -96,8 +96,9 @@ describe('blood report analysis', () => {
     expect(matchMarker('Cholesterol - Total')).toBe('total_cholesterol');
     expect(matchMarker('HbA1c (Glycated Haemoglobin)')).toBe('hba1c');
     expect(matchMarker('Hemoglobin')).toBe('hemoglobin');
-    expect(matchMarker('Glucose PP')).toBeNull();
-    expect(matchMarker('Platelet count')).toBeNull();
+    expect(matchMarker('Glucose PP')).toBe('pp_glucose');
+    expect(matchMarker('Random Blood Sugar')).toBeNull();
+    expect(matchMarker('Platelet count')).toBe('platelets');
   });
   it('converts common units', () => {
     expect(toCanonical('fasting_glucose', 5.5, 'mmol/L')).toBe(99);
@@ -119,7 +120,7 @@ describe('blood report analysis', () => {
   });
   it('sanitizes untrusted data and keeps unknown tests without judging them', () => {
     expect(sanitizeLabs({ markers: [{ name: 'x', value: 'abc' }] })).toBeNull();
-    const l = sanitizeLabs({ markers: [{ name: 'Platelets', value: 250, unit: '10^3/uL' }, { name: 'Vitamin D', value: 14, unit: 'ng/mL' }], image: 'BASE64' });
+    const l = sanitizeLabs({ markers: [{ name: 'Lipoprotein (a)', value: 25, unit: 'mg/dL' }, { name: 'Vitamin D', value: 14, unit: 'ng/mL' }], image: 'BASE64' });
     expect(JSON.stringify(l)).not.toContain('BASE64');
     const a = analyzeLabs(l);
     expect(a.results[0].status).toBe('unknown');

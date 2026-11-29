@@ -431,7 +431,7 @@ export async function extractLabReport({ file, apiKey, model }) {
           role: 'user',
           parts: [
             {
-              text: 'Extract every numeric blood test result from this lab report. Use the test name exactly as printed, the numeric result (no ranges, no flags) and its unit. Skip anything without a number. report_date as YYYY-MM-DD if shown. If this is not a medical lab report, set is_lab_report to false and return no markers.',
+              text: 'Extract every numeric blood test result from this lab report, from every page. Use the test name exactly as printed, the numeric result (no flags) and its unit. Also copy the reference / normal / biological range printed next to it, in the same unit: ref_low and ref_high. For "< 200" or "up to 200" set only ref_high; for "> 40" set only ref_low; use null when no range is printed or the range depends on a table of categories. Skip anything without a numeric result. report_date as YYYY-MM-DD if shown. If this is not a medical lab report, set is_lab_report to false and return no markers.',
             },
             { inlineData: { mimeType: file.mimeType, data: file.data } },
           ],
@@ -488,7 +488,7 @@ export async function analyzeLabReport({ reports, reportId, profile, apiKey, mod
   const { results } = analyzeLabs(report, profile?.sex);
   const lines = results.map((r) => {
     const prev = r.id ? previousValue(reports, idx, r.id) : null;
-    const range = r.range ? ` [typical ${r.range.low}–${r.range.high >= 1000 ? '∞' : r.range.high} ${r.canonicalUnit}]` : '';
+    const range = r.range ? ` [${r.rangeSource === 'lab' ? 'lab range' : 'typical'} ${r.range.low}–${r.range.high >= 1000 ? '∞' : r.range.high} ${r.canonicalUnit}]` : '';
     const trend = prev ? ` (previous ${prev.value} ${MARKER_MAP[r.id].unit} on ${prev.date})` : '';
     return `- ${r.name}: ${r.value} ${r.unit} → ${r.status}${r.band ? ` (${r.band})` : ''}${range}${trend}`;
   });

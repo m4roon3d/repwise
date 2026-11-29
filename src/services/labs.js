@@ -4,6 +4,23 @@
 
 const M = (id, name, unit, aliases, extra) => ({ id, name, unit, aliases, ...extra });
 
+
+// Cell counts: canonical 10³/µL (= 10⁹/L). Indian labs often print cells/cumm.
+const PER_UL = (v) => v / 1000;
+const COUNT = {
+  'x10^3/ul': (v) => v, '10^3/ul': (v) => v, 'thou/ul': (v) => v, 'k/ul': (v) => v, 'x10^9/l': (v) => v, '10^9/l': (v) => v, 'thou/cumm': (v) => v, '10^3/cumm': (v) => v, 'x10^3/cumm': (v) => v,
+  '/cumm': PER_UL, 'cells/cumm': PER_UL, '/ul': PER_UL, 'cells/ul': PER_UL, '/mm3': PER_UL, 'cells/mm3': PER_UL, '/cmm': PER_UL, 'cells/cmm': PER_UL, '/c.mm': PER_UL,
+};
+/** White-cell differential: a % entry and an absolute-count entry. */
+const DIFF = (id, label, names, pct, abs) => [
+  M(id, `${label} %`, '%', names, { ranges: () => ({ low: pct[0], high: pct[1] }), pctOnly: true }),
+  M(`${id}_abs`, `${label}, absolute`, '10³/µL', names.flatMap((n) => [`absolute ${n}`, `absolute ${n} count`, `${n} absolute`, `${n} absolute count`, `${n} abs`, `abs ${n}`]).concat(id === 'neutrophils' ? ['anc'] : id === 'lymphocytes' ? ['alc'] : id === 'eosinophils' ? ['aec'] : []), {
+    convert: COUNT,
+    guess: (v) => (v >= 30 ? v / 1000 : v),
+    ranges: () => ({ low: abs[0], high: abs[1] }),
+  }),
+];
+
 // `convert` maps other units to the canonical one. `ranges(sex)` returns { low, high } in canonical units.
 export const MARKERS = [
   M('hemoglobin', 'Haemoglobin', 'g/dL', ['hemoglobin', 'haemoglobin', 'hb', 'hgb'], {
@@ -17,7 +34,7 @@ export const MARKERS = [
     low: { text: 'Low iron stores are a common, fixable cause of tiredness and poor endurance.', rpeCap: 7.5, doctor: true },
     high: { text: 'High ferritin can reflect inflammation or other causes; worth discussing with your doctor.', doctor: true },
   }),
-  M('hba1c', 'HbA1c', '%', ['hba1c', 'a1c', 'glycated haemoglobin', 'glycated hemoglobin', 'glycosylated haemoglobin', 'glycosylated hemoglobin'], {
+  M('hba1c', 'HbA1c', '%', ['hba1c', 'a1c', 'glycated haemoglobin', 'glycated hemoglobin', 'glycosylated haemoglobin', 'glycosylated hemoglobin', 'hemoglobin a1c', 'haemoglobin a1c', 'hb a1c'], {
     convert: { 'mmol/mol': (v) => v / 10.929 + 2.15 },
     ranges: () => ({ low: 4.0, high: 5.6 }),
     bands: [{ min: 6.5, label: 'diabetes range' }, { min: 5.7, label: 'prediabetes range' }],
@@ -76,19 +93,221 @@ export const MARKERS = [
     ranges: (sex) => (sex === 'male' ? { low: 0.7, high: 1.3 } : { low: 0.5, high: 1.1 }),
     high: { text: 'Creatinine is above range. It can be raised by muscle mass or hard training, but it is a kidney marker, so check with your doctor.', doctor: true },
   }),
+  // ---- Blood count (CBC) ----
+  M('rbc', 'Red blood cells (RBC)', 'million/µL', ['rbc', 'rbc count', 'red blood cell count', 'red blood cells', 'total rbc', 'total rbc count', 'erythrocyte count', 'erythrocytes'], {
+    convert: { 'x10^12/l': (v) => v, '10^12/l': (v) => v, 'mill/cumm': (v) => v, 'million/cumm': (v) => v, 'millions/cumm': (v) => v, 'mill/ul': (v) => v, 'million/ul': (v) => v, 'x10^6/ul': (v) => v, '10^6/ul': (v) => v },
+    ranges: (sex) => (sex === 'male' ? { low: 4.5, high: 5.9 } : { low: 4.0, high: 5.2 }),
+    low: { text: 'A low red cell count often goes with low haemoglobin; it can make training feel harder.', doctor: true },
+  }),
+  M('hematocrit', 'Haematocrit (PCV)', '%', ['hematocrit', 'haematocrit', 'hct', 'pcv', 'packed cell volume'], {
+    convert: { 'l/l': (v) => v * 100 },
+    ranges: (sex) => (sex === 'male' ? { low: 40, high: 52 } : { low: 36, high: 48 }),
+    high: { text: 'A high haematocrit is often just dehydration; drink well before and after training and recheck.', doctor: false },
+  }),
+  M('mcv', 'MCV (red cell size)', 'fL', ['mcv', 'mean corpuscular volume', 'mean cell volume'], {
+    ranges: () => ({ low: 80, high: 100 }),
+    low: { text: 'Small red cells can point to low iron.', doctor: false },
+    high: { text: 'Large red cells can point to low B12 or folate.', doctor: false },
+  }),
+  M('mch', 'MCH', 'pg', ['mch', 'mean corpuscular hemoglobin', 'mean corpuscular haemoglobin', 'mean cell hemoglobin', 'mean cell haemoglobin'], {
+    ranges: () => ({ low: 27, high: 33 }),
+  }),
+  M('mchc', 'MCHC', 'g/dL', ['mchc', 'mean corpuscular hemoglobin concentration', 'mean corpuscular haemoglobin concentration', 'mean cell hemoglobin concentration', 'mean cell haemoglobin concentration'], {
+    convert: { 'g/l': (v) => v / 10, '%': (v) => v },
+    ranges: () => ({ low: 32, high: 36 }),
+  }),
+  M('rdw', 'RDW (red cell spread)', '%', ['rdw', 'rdw-cv', 'rdw cv', 'red cell distribution width', 'red cell distribution width cv'], {
+    ranges: () => ({ low: 11.5, high: 14.5 }),
+    exclude: /\bsd\b/,
+  }),
+  M('wbc', 'White blood cells (WBC)', '10³/µL', ['wbc', 'wbc count', 'total wbc count', 'total wbc', 'white blood cell count', 'white blood cells', 'tlc', 'total leucocyte count', 'total leukocyte count', 'total leucocytes count', 'leucocyte count', 'leukocyte count', 'leucocytes', 'leukocytes'], {
+    convert: COUNT,
+    guess: (v) => (v >= 200 ? v / 1000 : v),
+    ranges: () => ({ low: 4.0, high: 11.0 }),
+    high: { text: 'A raised white cell count can mean your body is fighting an infection; train lightly until you feel well.', doctor: true, rpeCap: 7.5 },
+    low: { text: 'A low white cell count is worth checking with your doctor.', doctor: true },
+  }),
+  ...DIFF('neutrophils', 'Neutrophils', ['neutrophils', 'neutrophil', 'polymorphs', 'segmented neutrophils'], [40, 80], [2.0, 7.0]),
+  ...DIFF('lymphocytes', 'Lymphocytes', ['lymphocytes', 'lymphocyte'], [20, 40], [1.0, 3.0]),
+  ...DIFF('monocytes', 'Monocytes', ['monocytes', 'monocyte'], [2, 10], [0.2, 1.0]),
+  ...DIFF('eosinophils', 'Eosinophils', ['eosinophils', 'eosinophil'], [1, 6], [0.02, 0.5]),
+  ...DIFF('basophils', 'Basophils', ['basophils', 'basophil'], [0, 2], [0, 0.1]),
+  M('platelets', 'Platelets', '10³/µL', ['platelets', 'platelet count', 'plt', 'platelet', 'thrombocytes', 'total platelet count'], {
+    convert: { ...COUNT, 'lakhs/cumm': (v) => v * 100, 'lakh/cumm': (v) => v * 100, 'lakhs/ul': (v) => v * 100, 'lakh/ul': (v) => v * 100, 'lakhs/mm3': (v) => v * 100 },
+    ranges: () => ({ low: 150, high: 410 }),
+    exclude: /distribution|pdw|large|crit/,
+    guess: (v) => (v >= 1000 ? v / 1000 : v < 15 ? v * 100 : v),
+    low: { text: 'Low platelets mean you may bruise or bleed more easily; check with your doctor before heavy or contact training.', doctor: true },
+  }),
+  M('mpv', 'MPV (platelet size)', 'fL', ['mpv', 'mean platelet volume'], { ranges: () => ({ low: 7.5, high: 11.5 }) }),
+  M('esr', 'ESR (inflammation)', 'mm/hr', ['esr', 'erythrocyte sedimentation rate', 'sed rate'], {
+    convert: { 'mm/1sthr': (v) => v, 'mm/1st hr': (v) => v, 'mm/h': (v) => v },
+    ranges: (sex) => ({ low: 0, high: sex === 'male' ? 15 : 20 }),
+    high: { text: 'A raised ESR is a general sign of inflammation; ease off if you have been unwell.', doctor: true },
+  }),
+  // ---- Liver ----
+  M('bilirubin_total', 'Bilirubin, total', 'mg/dL', ['bilirubin', 'total bilirubin', 'bilirubin total', 's. bilirubin', 'serum bilirubin', 'bilirubin total serum'], {
+    convert: { 'umol/l': (v) => v / 17.1 },
+    ranges: () => ({ low: 0.2, high: 1.2 }),
+    high: { text: 'Bilirubin is a little high. This is often harmless (Gilbert syndrome), but worth showing your doctor.', doctor: true },
+  }),
+  M('bilirubin_direct', 'Bilirubin, direct', 'mg/dL', ['direct bilirubin', 'bilirubin direct', 'conjugated bilirubin', 'bilirubin conjugated'], {
+    convert: { 'umol/l': (v) => v / 17.1 },
+    ranges: () => ({ low: 0, high: 0.3 }),
+    high: { text: 'Direct bilirubin is above range; your doctor will want to see this alongside your liver enzymes.', doctor: true },
+  }),
+  M('bilirubin_indirect', 'Bilirubin, indirect', 'mg/dL', ['indirect bilirubin', 'bilirubin indirect', 'unconjugated bilirubin', 'bilirubin unconjugated'], {
+    convert: { 'umol/l': (v) => v / 17.1 },
+    ranges: () => ({ low: 0.1, high: 1.0 }),
+  }),
+  M('ast', 'AST / SGOT (liver)', 'U/L', ['ast', 'sgot', 'ast sgot', 'sgot ast', 'aspartate aminotransferase', 'aspartate transaminase'], {
+    convert: { 'iu/l': (v) => v },
+    ranges: () => ({ low: 0, high: 40 }),
+    high: { text: 'AST rises for a day or two after hard lifting because it is also in muscle. Avoid heavy training for 2 to 3 days before your next test.', doctor: false },
+  }),
+  M('alt', 'ALT / SGPT (liver)', 'U/L', ['alt', 'sgpt', 'alt sgpt', 'sgpt alt', 'alanine aminotransferase', 'alanine transaminase'], {
+    convert: { 'iu/l': (v) => v },
+    ranges: (sex) => ({ low: 0, high: sex === 'male' ? 45 : 35 }),
+    high: { text: 'ALT is raised. Fatty liver is the most common cause, and it improves with weight loss, regular exercise and less alcohol and sugar.', doctor: true, note: 'cardio' },
+  }),
+  M('alp', 'Alkaline phosphatase (ALP)', 'U/L', ['alp', 'alkaline phosphatase', 'alk phos', 'alk. phosphatase', 's. alkaline phosphatase'], {
+    convert: { 'iu/l': (v) => v },
+    ranges: () => ({ low: 40, high: 130 }),
+  }),
+  M('ggt', 'GGT (liver)', 'U/L', ['ggt', 'gamma gt', 'ggtp', 'gamma glutamyl transferase', 'gamma glutamyl transpeptidase', 'gamma-glutamyl transferase'], {
+    convert: { 'iu/l': (v) => v },
+    ranges: (sex) => ({ low: 0, high: sex === 'male' ? 60 : 40 }),
+    high: { text: 'GGT is raised; alcohol and fatty liver are the usual causes.', doctor: true },
+  }),
+  M('total_protein', 'Total protein', 'g/dL', ['total protein', 'protein total', 's. protein', 'serum protein', 'total proteins', 'serum total protein'], {
+    convert: { 'g/l': (v) => v / 10 },
+    ranges: () => ({ low: 6.0, high: 8.3 }),
+  }),
+  M('albumin', 'Albumin', 'g/dL', ['albumin', 's. albumin', 'serum albumin'], {
+    convert: { 'g/l': (v) => v / 10 },
+    ranges: () => ({ low: 3.5, high: 5.2 }),
+    exclude: /micro|creatinine/,
+    low: { text: 'Low albumin can reflect low protein intake or illness; worth discussing with your doctor.', doctor: true },
+  }),
+  M('globulin', 'Globulin', 'g/dL', ['globulin', 's. globulin', 'serum globulin'], {
+    convert: { 'g/l': (v) => v / 10 },
+    ranges: () => ({ low: 2.0, high: 3.5 }),
+    exclude: /binding|immuno/,
+  }),
+  // ---- Kidney & electrolytes ----
+  M('urea', 'Urea', 'mg/dL', ['urea', 'blood urea', 's. urea', 'serum urea'], {
+    convert: { 'mmol/l': (v) => v * 6.006 },
+    ranges: () => ({ low: 15, high: 45 }),
+    high: { text: 'Urea is a little high. A high-protein diet or not drinking enough can raise it.', doctor: false },
+  }),
+  M('bun', 'Blood urea nitrogen (BUN)', 'mg/dL', ['bun', 'blood urea nitrogen', 'urea nitrogen', 'bun serum'], {
+    convert: { 'mmol/l': (v) => v * 2.801 },
+    ranges: () => ({ low: 7, high: 20 }),
+    high: { text: 'BUN is a little high. A high-protein diet or not drinking enough can raise it.', doctor: false },
+  }),
+  M('uric_acid', 'Uric acid', 'mg/dL', ['uric acid', 's. uric acid', 'serum uric acid', 'urate'], {
+    convert: { 'umol/l': (v) => v / 59.48, 'mmol/l': (v) => v * 16.81 },
+    ranges: (sex) => (sex === 'male' ? { low: 3.4, high: 7.0 } : { low: 2.4, high: 6.0 }),
+    high: { text: 'Uric acid is high, which raises the risk of gout. Drink plenty of water and go easy on alcohol, sugary drinks and organ meats.', doctor: true },
+  }),
+  M('egfr', 'eGFR (kidney function)', 'mL/min/1.73m²', ['egfr', 'estimated gfr', 'estimated glomerular filtration rate', 'gfr'], {
+    convert: { 'ml/min/1.73m2': (v) => v, 'ml/min/1.73m^2': (v) => v, 'ml/min': (v) => v },
+    ranges: () => ({ low: 60, high: 1000 }),
+    low: { text: 'eGFR is below 60, which suggests reduced kidney function. Check with your doctor about protein and supplement intake.', doctor: true },
+  }),
+  M('calcium', 'Calcium', 'mg/dL', ['calcium', 's. calcium', 'serum calcium', 'total calcium', 'calcium total'], {
+    convert: { 'mmol/l': (v) => v * 4.008 },
+    ranges: () => ({ low: 8.5, high: 10.5 }),
+    exclude: /ionized|ionised|urine/,
+  }),
+  M('phosphorus', 'Phosphorus', 'mg/dL', ['phosphorus', 'phosphate', 'inorganic phosphorus', 's. phosphorus'], {
+    convert: { 'mmol/l': (v) => v * 3.097 },
+    ranges: () => ({ low: 2.5, high: 4.5 }),
+  }),
+  M('sodium', 'Sodium', 'mmol/L', ['sodium', 'na+', 's. sodium', 'serum sodium'], {
+    convert: { 'meq/l': (v) => v },
+    ranges: () => ({ low: 135, high: 145 }),
+    low: { text: 'Sodium is low; avoid drinking very large amounts of plain water during long sessions.', doctor: true },
+  }),
+  M('potassium', 'Potassium', 'mmol/L', ['potassium', 'k+', 's. potassium', 'serum potassium'], {
+    convert: { 'meq/l': (v) => v },
+    ranges: () => ({ low: 3.5, high: 5.1 }),
+    low: { text: 'Low potassium can cause cramps and weakness.', doctor: true },
+    high: { text: 'High potassium needs a doctor to look at it.', doctor: true },
+  }),
+  M('chloride', 'Chloride', 'mmol/L', ['chloride', 's. chloride', 'serum chloride'], {
+    convert: { 'meq/l': (v) => v },
+    ranges: () => ({ low: 98, high: 107 }),
+  }),
+  // ---- Thyroid ----
+  M('t3', 'T3, total', 'ng/dL', ['t3', 'total t3', 't3 total', 'triiodothyronine', 'total triiodothyronine', 'triiodothyronine total'], {
+    convert: { 'nmol/l': (v) => v * 65.1 },
+    ranges: () => ({ low: 80, high: 200 }),
+    exclude: /reverse|uptake/,
+  }),
+  M('t4', 'T4, total', 'µg/dL', ['t4', 'total t4', 't4 total', 'thyroxine', 'total thyroxine', 'thyroxine total'], {
+    convert: { 'nmol/l': (v) => v / 12.87, 'ug/dl': (v) => v },
+    ranges: () => ({ low: 5.0, high: 12.0 }),
+    exclude: /binding/,
+  }),
+  M('ft3', 'Free T3', 'pg/mL', ['free t3', 'ft3', 'free triiodothyronine'], {
+    convert: { 'pmol/l': (v) => v * 0.651 },
+    ranges: () => ({ low: 2.0, high: 4.4 }),
+  }),
+  M('ft4', 'Free T4', 'ng/dL', ['free t4', 'ft4', 'free thyroxine'], {
+    convert: { 'pmol/l': (v) => v / 12.87 },
+    ranges: () => ({ low: 0.9, high: 1.7 }),
+  }),
+  // ---- Iron studies, vitamins and more ----
+  M('iron', 'Serum iron', 'µg/dL', ['iron', 'serum iron', 's. iron', 'iron serum'], {
+    convert: { 'umol/l': (v) => v * 5.585, 'ug/dl': (v) => v },
+    ranges: () => ({ low: 60, high: 170 }),
+    low: { text: 'Low serum iron, together with ferritin, can explain tiredness and poor endurance.', doctor: true },
+  }),
+  M('tibc', 'TIBC (iron binding)', 'µg/dL', ['tibc', 'total iron binding capacity', 'iron binding capacity'], {
+    convert: { 'umol/l': (v) => v * 5.585, 'ug/dl': (v) => v },
+    ranges: () => ({ low: 250, high: 450 }),
+    exclude: /unsaturated|uibc/,
+  }),
+  M('tsat', 'Transferrin saturation', '%', ['transferrin saturation', 'tsat', '% saturation', 'iron saturation', 'percent saturation', '% transferrin saturation'], {
+    ranges: () => ({ low: 20, high: 50 }),
+  }),
+  M('folate', 'Folate (folic acid)', 'ng/mL', ['folate', 'folic acid', 'serum folate', 'vitamin b9'], {
+    convert: { 'nmol/l': (v) => v / 2.266 },
+    ranges: () => ({ low: 4, high: 20 }),
+    low: { text: 'Low folate can cause tiredness; leafy greens, dal and fortified foods help.', doctor: false },
+  }),
+  M('homocysteine', 'Homocysteine', 'µmol/L', ['homocysteine', 'serum homocysteine'], {
+    convert: { 'umol/l': (v) => v },
+    ranges: () => ({ low: 0, high: 15 }),
+    high: { text: 'High homocysteine is linked to heart risk and often to low B12 or folate.', doctor: true, note: 'cardio' },
+  }),
+  M('pp_glucose', 'Glucose after meals (PP)', 'mg/dL', ['pp glucose', 'ppbs', 'post prandial glucose', 'postprandial glucose', 'post prandial blood sugar', 'glucose pp', 'glucose post prandial', 'blood sugar pp', 'plasma glucose pp'], {
+    convert: { 'mmol/l': (v) => v * 18 },
+    ranges: () => ({ low: 70, high: 139 }),
+    bands: [{ min: 200, label: 'diabetes range' }, { min: 140, label: 'prediabetes range' }],
+    high: { text: 'Sugar after meals is running high. A 10 to 15 minute walk after eating helps a lot.', doctor: true, note: 'glucose' },
+  }),
+  M('eag', 'Estimated average glucose', 'mg/dL', ['estimated average glucose', 'eag', 'average blood glucose', 'mean blood glucose', 'mean plasma glucose'], {
+    convert: { 'mmol/l': (v) => v * 18 },
+    ranges: () => ({ low: 68, high: 114 }),
+    note: 'glucose',
+  }),
 ];
 
 export const MARKER_MAP = Object.fromEntries(MARKERS.map((m) => [m.id, m]));
 
 /** Body systems, in the order the Health tab shows them. */
 export const MARKER_GROUPS = [
-  { id: 'lipids', label: 'Cholesterol & blood fats', short: 'cholesterol', ids: ['total_cholesterol', 'ldl', 'hdl', 'triglycerides'] },
-  { id: 'sugar', label: 'Blood sugar', short: 'blood sugar', ids: ['fasting_glucose', 'hba1c'] },
-  { id: 'vitamins', label: 'Vitamins', short: 'vitamins', ids: ['vitamin_d', 'vitamin_b12'] },
-  { id: 'blood', label: 'Iron & blood', short: 'iron', ids: ['hemoglobin', 'ferritin'] },
-  { id: 'thyroid', label: 'Thyroid', short: 'thyroid', ids: ['tsh'] },
-  { id: 'inflammation', label: 'Inflammation', short: 'inflammation', ids: ['crp'] },
-  { id: 'kidney', label: 'Kidney', short: 'kidney', ids: ['creatinine'] },
+  { id: 'lipids', label: 'Cholesterol & blood fats', short: 'cholesterol', ids: ['total_cholesterol', 'ldl', 'hdl', 'triglycerides', 'homocysteine'] },
+  { id: 'sugar', label: 'Blood sugar', short: 'blood sugar', ids: ['fasting_glucose', 'pp_glucose', 'hba1c', 'eag'] },
+  { id: 'vitamins', label: 'Vitamins', short: 'vitamins', ids: ['vitamin_d', 'vitamin_b12', 'folate'] },
+  { id: 'blood', label: 'Iron & blood', short: 'iron', ids: ['hemoglobin', 'ferritin', 'iron', 'tibc', 'tsat'] },
+  { id: 'cbc', label: 'Blood count', short: 'blood count', ids: ['rbc', 'hematocrit', 'mcv', 'mch', 'mchc', 'rdw', 'wbc', 'neutrophils', 'lymphocytes', 'monocytes', 'eosinophils', 'basophils', 'neutrophils_abs', 'lymphocytes_abs', 'monocytes_abs', 'eosinophils_abs', 'basophils_abs', 'platelets', 'mpv'] },
+  { id: 'thyroid', label: 'Thyroid', short: 'thyroid', ids: ['tsh', 't3', 't4', 'ft3', 'ft4'] },
+  { id: 'inflammation', label: 'Inflammation', short: 'inflammation', ids: ['crp', 'esr'], groupWord: true },
+  { id: 'liver', label: 'Liver', short: 'liver', ids: ['bilirubin_total', 'bilirubin_direct', 'bilirubin_indirect', 'ast', 'alt', 'alp', 'ggt', 'total_protein', 'albumin', 'globulin'] },
+  { id: 'kidney', label: 'Kidney & minerals', short: 'kidney', ids: ['creatinine', 'urea', 'bun', 'uric_acid', 'egfr', 'calcium', 'phosphorus', 'sodium', 'potassium', 'chloride'] },
 ];
 const GROUP_OF = Object.fromEntries(MARKER_GROUPS.flatMap((g) => g.ids.map((id) => [id, g.id])));
 export const groupOf = (id) => GROUP_OF[id] || 'other';
@@ -110,7 +329,7 @@ export function flaggedHeadline(flagged) {
   const word = (g) => {
     const dirs = new Set(g.items.map((r) => r.status));
     const lead = dirs.size === 1 ? (dirs.has('high') ? 'raised ' : 'low ') : '';
-    if (g.items.length === 1 && g.ids.length > 1) {
+    if (g.items.length === 1 && g.ids.length > 1 && !g.groupWord) {
       const n = shortName(g.items[0]);
       return `${lead}${/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n}`;
     }
@@ -132,14 +351,15 @@ export function isDerivedName(name) {
 const norm = (s) =>
   String(s || '')
     .toLowerCase()
-    .replace(/[()[\],:]/g, ' ')
+    .replace(/[()[\],:/-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
 /** Matches a printed test name to a known marker. Longest alias wins, so "LDL cholesterol" beats "cholesterol". */
-export function matchMarker(name) {
+export function matchMarker(name, unit) {
   const n = norm(name);
-  if (!n || isDerivedName(name)) return null;
+  // Urine tests share names with blood tests ("urine creatinine") but not their ranges.
+  if (!n || isDerivedName(name) || /\b(urine|urinary)\b/.test(n)) return null;
   let best = null;
   for (const m of MARKERS) {
     for (const a of m.aliases) {
@@ -150,18 +370,66 @@ export function matchMarker(name) {
   }
   // "glucose" alone in a PP / random context is not fasting glucose.
   if (best?.id === 'fasting_glucose' && /\b(pp|post ?prandial|random|rbs|ppbs)\b/.test(n)) return null;
+  if (best && MARKER_MAP[best.id].exclude?.test(n)) return null;
+  // "Neutrophils 3600 /cumm" is the absolute count, not the percentage.
+  if (best && MARKER_MAP[best.id].pctOnly && isCountUnit(unit)) return `${best.id}_abs`;
   return best?.id || null;
 }
 
-/** Converts a value to the marker's canonical unit. Unknown units are assumed canonical. */
+/** "x 10³ / µL" → "x10^3/ul", "Cells/cu.mm" → "cells/cumm", so unit spellings compare equal. */
+export function normUnit(unit) {
+  return String(unit || '')
+    .toLowerCase()
+    .replace(/[µμ]/g, 'u')
+    .replace(/³/g, '^3').replace(/⁶/g, '^6').replace(/⁹/g, '^9').replace(/¹²/g, '^12').replace(/²/g, '2')
+    .replace(/10\*/g, '10^').replace(/\s+/g, '').replace(/cu\.mm|c\.mm|cu\.mm\.?/g, 'cumm').replace(/\.$/, '');
+}
+const isCountUnit = (unit) => {
+  const u = normUnit(unit);
+  return !!u && u !== '%' && /cumm|cmm|ul|mm3|\^|thou|\/l$/.test(u);
+};
+const convertFor = (m, u) => {
+  for (const [k, fn] of Object.entries(m.convert || {})) if (normUnit(k) === u) return fn;
+  return null;
+};
+
+/** True when the report's unit is one this marker knows how to read (blank counts as the standard unit). */
+export function unitKnown(markerId, unit) {
+  const m = MARKER_MAP[markerId];
+  const u = normUnit(unit);
+  return !!m && (!u || u === normUnit(m.unit) || !!convertFor(m, u));
+}
+
+/** Converts a value to the marker's canonical unit. Unknown units are assumed canonical (or guessed for cell counts). */
 export function toCanonical(markerId, value, unit) {
   const m = MARKER_MAP[markerId];
   const v = Number(value);
   if (!m || !Number.isFinite(v)) return null;
-  const u = norm(unit).replace(/\s/g, '');
-  if (!u || u === norm(m.unit).replace(/\s/g, '')) return v;
-  const fn = m.convert?.[u];
-  return fn ? Number(fn(v).toFixed(2)) : v;
+  const u = normUnit(unit);
+  if (u && u === normUnit(m.unit)) return v;
+  const fn = u ? convertFor(m, u) : null;
+  if (fn) return Number(fn(v).toFixed(2));
+  return m.guess ? Number(m.guess(v).toFixed(2)) : v;
+}
+
+/** The reference range printed on the report for this line, in the report's own unit. */
+export function labRange(e) {
+  const low = Number.isFinite(e?.refLow) ? e.refLow : null;
+  const high = Number.isFinite(e?.refHigh) ? e.refHigh : null;
+  if (low == null && high == null) return null;
+  return { low: low ?? 0, high: high ?? 1000 };
+}
+
+/** Judges a value against the lab's printed range. Known markers keep their plain-language notes. */
+export function assessByLabRange(value, range, markerId) {
+  const m = MARKER_MAP[markerId];
+  const v = Number(value);
+  if (!range || !Number.isFinite(v)) return null;
+  const base = { range, rangeSource: 'lab' };
+  const generic = { text: "Outside the range printed on your report. Mention it to your doctor at your next visit.", doctor: false };
+  if (v < range.low) return { status: 'low', ...base, ...(m ? m.low || {} : generic) };
+  if (v > range.high) return { status: 'high', ...base, ...(m ? m.high || {} : generic) };
+  return { status: 'normal', ...base };
 }
 
 /** Status of one marker value: { status: 'low'|'normal'|'high', band?, text?, doctor?, rpeCap?, note? }. */
@@ -183,19 +451,22 @@ export function analyzeLabs(labs, sex) {
   const results = [];
   const seen = new Set();
   for (const e of labs?.markers || []) {
-    const id = isDerivedName(e.name) ? null : e.id || matchMarker(e.name);
+    const id = isDerivedName(e.name) ? null : (MARKER_MAP[e.id] ? e.id : null) || matchMarker(e.name, e.unit);
     // A report can print the same test twice (summary + detail page): count it once.
     if (id && seen.has(id)) continue;
     if (id) seen.add(id);
-    const canonical = id ? toCanonical(id, e.value, e.unit) : null;
-    const a = id ? assessMarker(id, canonical, sex) : null;
+    const ref = labRange(e);
+    // Built-in ranges when the unit is understood; otherwise the lab's own printed range.
+    const useBuiltIn = id && (unitKnown(id, e.unit) || MARKER_MAP[id].guess || !ref);
+    const canonical = useBuiltIn ? toCanonical(id, e.value, e.unit) : ref ? Number(e.value) : null;
+    const a = useBuiltIn ? assessMarker(id, canonical, sex) : assessByLabRange(e.value, ref, id);
     results.push({
       id,
       name: id ? MARKER_MAP[id].name : e.name,
       value: e.value,
       unit: e.unit || (id ? MARKER_MAP[id].unit : ''),
       canonical,
-      canonicalUnit: id ? MARKER_MAP[id].unit : null,
+      canonicalUnit: useBuiltIn ? MARKER_MAP[id].unit : ref ? e.unit || '' : null,
       ...(a || { status: 'unknown' }),
     });
   }
@@ -211,7 +482,7 @@ export function analyzeLabs(labs, sex) {
   };
 }
 
-const MAX_MARKERS = 60;
+const MAX_MARKERS = 150;
 
 export function sanitizeLabs(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.markers)) return null;
@@ -219,12 +490,19 @@ export function sanitizeLabs(raw) {
     .filter((m) => m && typeof m.name === 'string' && m.name.trim() && Number.isFinite(Number(m.value)))
     .slice(0, MAX_MARKERS)
     .map((m) => {
-      const id = isDerivedName(m.name) ? null : typeof m.id === 'string' && MARKER_MAP[m.id] ? m.id : matchMarker(m.name);
+      const unit = typeof m.unit === 'string' ? m.unit.trim().slice(0, 20) : '';
+      const id = isDerivedName(m.name) ? null : typeof m.id === 'string' && MARKER_MAP[m.id] ? m.id : matchMarker(m.name, unit);
+      const num = (x) => (x === null || x === undefined || x === '' || !Number.isFinite(Number(x)) ? null : Number(x));
+      let refLow = num(m.refLow ?? m.ref_low);
+      let refHigh = num(m.refHigh ?? m.ref_high);
+      if (refLow != null && refHigh != null && refLow > refHigh) refLow = refHigh = null;
       return {
         id: id || null,
         name: m.name.trim().slice(0, 80),
         value: Number(m.value),
-        unit: typeof m.unit === 'string' ? m.unit.trim().slice(0, 20) : '',
+        unit,
+        ...(refLow != null ? { refLow } : {}),
+        ...(refHigh != null ? { refHigh } : {}),
       };
     });
   if (!markers.length) return null;
@@ -279,7 +557,7 @@ export function sanitizeAnalysis(raw) {
   const markers = Array.isArray(raw.markers)
     ? raw.markers
         .filter((m) => m && typeof m.name === 'string')
-        .slice(0, 30)
+        .slice(0, 60)
         .map((m) => ({ name: str(m.name, 80), meaning: str(m.meaning, 400), training: str(m.training, 300), tips: strList(m.tips, 4, 240) }))
     : [];
   const areas = ['nutrition', 'sleep', 'cardio', 'strength', 'lifestyle'];

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import TrendChart from './TrendChart';
-import { MARKERS, MARKER_MAP, analyzeLabs, markerSeries, previousValue, sanitizeReport, tipsFor, groupResults, flaggedHeadline, shortName } from '../services/labs';
+import { MARKERS, MARKER_MAP, MARKER_GROUPS, analyzeLabs, markerSeries, previousValue, sanitizeReport, tipsFor, groupResults, flaggedHeadline, shortName } from '../services/labs';
 import { healthAdjustments, labFinisher } from '../services/health';
 import { prepareReportFile } from '../services/images';
 import { fmtDate } from '../services/bodyComp';
@@ -75,13 +75,17 @@ function ReportEditor({ initial, onSave, onCancel }) {
                 value={r.id || ''}
                 onChange={(e) => {
                   const m = MARKER_MAP[e.target.value];
-                  set(i, { id: m.id, name: m.name, unit: m.unit });
+                  set(i, { id: m.id, name: m.name, unit: m.unit, refLow: undefined, refHigh: undefined });
                 }}
               >
-                {MARKERS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
+                {MARKER_GROUPS.map((g) => (
+                  <optgroup key={g.id} label={g.label}>
+                    {g.ids.map((id) => (
+                      <option key={id} value={id}>
+                        {MARKER_MAP[id].name}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             )}
