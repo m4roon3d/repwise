@@ -18,6 +18,7 @@ import { computeTargets, trainingWeekdays, WEEKDAYS, DIET_TYPES, ALLERGENS, sani
 import { sanitizeMealPlan, recentAverage } from './food';
 import { exercises as CATALOG, sanitizeCustomExercise, slugFor, BUILT_IN_IDS } from './catalog';
 import { normalizeExtracted } from './bodyComp';
+import { splitReportPdf } from './images';
 import { buildDeterministicFallbackPlan, localIntakeTurn, localSwap, localAdaptDay } from './coach/localEngine';
 
 // Public API (kept stable): everything the UI and tests import comes from this file.
@@ -422,30 +423,68 @@ export async function adaptSingleDay(dayPlan, constraint, profile, ...rest) {
 export async function extractLabReport({ file, apiKey, model }) {
   if (!apiKey) throw new Error('Reading a report needs a Gemini API key. You can type the values in instead.');
   const ai = await getAI(apiKey, 'lab_read');
-  const parsed = await requestJson(
-    ai,
-    {
-      model,
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: 'Extract every numeric blood test result from this lab report, from every page. For each: name exactly as printed; value = the numeric result only; unit as printed. ref_text = the reference / normal / biological reference interval printed for that test, copied exactly (it may be in a "Bio. Ref. Interval" or "Reference range" column, or in a note under the test). ref_low and ref_high = that range as numbers in the same unit as the value: for "< 200" or "up to 200" set only ref_high; for "> 40" only ref_low. If ranges are given for men and women or by age, use the one that fits the patient named on the report. If the range is a table of risk categories (desirable / borderline / high), use the desirable or normal one. Use null only when no range is printed at all. Skip anything without a numeric result. report_date as YYYY-MM-DD if shown. If this is not a medical lab report, set is_lab_report to false and return no markers.',
-            },
-            { inlineData: { mimeType: file.mimeType, data: file.data } },
-          ],
-        },
-      ],
-      config: { responseMimeType: 'application/json', responseSchema: LAB_REPORT_SCHEMA, temperature: 0, maxOutputTokens: 16384 },
-    },
-    mustBeObject
-  );
-  if (parsed.is_lab_report === false) throw new Error("That doesn't look like a blood test report. Try a clearer photo of the results page.");
-  const labs = sanitizeLabs({ date: parsed.report_date || '', source: 'upload', markers: parsed.markers });
+  const parts = await splitReportPdf(file);
+  const readPart = (part) =>
+    requestJson(
+      ai,
+      {
+        model,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text:
+                  (part.total && parts.length > 1
+                    ? `These are pages ${part.pages[0]}-${part.pages[1]} of a ${part.total}-page lab report. Read every page here carefully, including the last one; results can appear on any page. Some pages may only have notes or disclaimers: return no markers for those. `
+                    : '') +
+                  LAB_PROMPT,
+              },
+              { inlineData: { mimeType: part.mimeType, data: part.data } },
+            ],
+          },
+        ],
+        config: { responseMimeType: 'application/json', responseSchema: LAB_REPORT_SCHEMA, temperature: 0, maxOutputTokens: 32768 },
+      },
+      mustBeObject
+    );
+
+  // A few pages at a time, three requests in flight.
+  const results = new Array(parts.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < parts.length) {
+      const i = next++;
+      try {
+        results[i] = await readPart(parts[i]);
+      } catch (err) {
+        const where = parts[i].pages ? ` (pages ${parts[i].pages[0]}-${parts[i].pages[1]})` : '';
+        throw new Error(`Couldn't read part of the report${where}: ${err.message} Please try again.`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, parts.length) }, worker));
+
+  const anyReport = results.some((r) => r.is_lab_report !== false || r.markers?.length);
+  if (!anyReport) throw new Error("That doesn't look like a blood test report. Try a clearer photo of the results page.");
+  // Merge, dropping a result printed twice with the same value (summary page + detail page).
+  const seen = new Set();
+  const markers = [];
+  for (const r of results) {
+    for (const m of r.markers || []) {
+      const key = `${String(m?.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')}|${m?.value}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      markers.push(m);
+    }
+  }
+  const date = results.map((r) => r.report_date).find(Boolean) || '';
+  const labs = sanitizeLabs({ date, source: 'upload', markers });
   if (!labs) throw new Error('No readable results found. Try a sharper photo, or type the key values in.');
   return labs;
 }
+
+const LAB_PROMPT = 'Extract every numeric blood test result from this lab report, from every page. For each: name exactly as printed; value = the numeric result only; unit as printed. ref_text = the reference / normal / biological reference interval printed for that test, copied exactly (it may be in a "Bio. Ref. Interval" or "Reference range" column, or in a note under the test). ref_low and ref_high = that range as numbers in the same unit as the value: for "< 200" or "up to 200" set only ref_high; for "> 40" only ref_low. If ranges are given for men and women or by age, use the one that fits the patient named on the report. If the range is a table of risk categories (desirable / borderline / high), use the desirable or normal one. Use null only when no range is printed at all. Skip anything without a numeric result. report_date as YYYY-MM-DD if shown. If this is not a medical lab report, set is_lab_report to false and return no markers.';
 
 /** Reads an InBody (or similar) body-composition result sheet. Returns a sanitized scan or throws. */
 export async function extractBodyScan({ file, apiKey, model }) {

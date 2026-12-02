@@ -63,3 +63,37 @@ export async function prepareReportFile(file) {
   if (file && !imageType(file)) throw new Error('Please choose a PDF or a photo.');
   return prepareImage(file);
 }
+
+const bytesToBase64 = (bytes) => {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+const base64ToBytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+
+export const PDF_PAGES_PER_PART = 6;
+
+/**
+ * Long lab PDFs (30+ pages) are read in small batches of pages, because a model reading them in one go
+ * silently drops results near the end. Returns [{ mimeType, data, pages: [first, last], total }].
+ * Falls back to the whole file if the PDF can't be split (encrypted, damaged).
+ */
+export async function splitReportPdf(file, perPart = PDF_PAGES_PER_PART) {
+  if (file?.mimeType !== 'application/pdf') return [file];
+  try {
+    const { PDFDocument } = await import('pdf-lib');
+    const src = await PDFDocument.load(base64ToBytes(file.data), { ignoreEncryption: true });
+    const total = src.getPageCount();
+    if (total <= perPart) return [{ ...file, pages: [1, total], total }];
+    const parts = [];
+    for (let start = 0; start < total; start += perPart) {
+      const idx = Array.from({ length: Math.min(perPart, total - start) }, (_, i) => start + i);
+      const doc = await PDFDocument.create();
+      for (const p of await doc.copyPages(src, idx)) doc.addPage(p);
+      parts.push({ mimeType: 'application/pdf', data: bytesToBase64(await doc.save()), name: file.name, pages: [start + 1, start + idx.length], total });
+    }
+    return parts;
+  } catch {
+    return [file];
+  }
+}
