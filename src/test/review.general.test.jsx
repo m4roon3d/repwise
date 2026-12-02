@@ -5,7 +5,7 @@ import React from 'react';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const { mockGenerateContent } = vi.hoisted(() => ({ mockGenerateContent: vi.fn() }));
@@ -168,6 +168,8 @@ describe('UI', () => {
       weeks: [{ week_number: 1, week_label: 'W1', phase_focus: 'p', progression_rule: 'r', days: [{ day_id: 'd', day_label: 'D', focus: 'f', estimated_minutes: 30, exercises: [] }] }],
     });
     render(<App />);
+    expect(screen.getByRole('heading', { name: 'D' })).toBeInTheDocument(); // Today shows the next day
+    fireEvent.click(screen.getByRole('button', { name: /^Train$/ }));
     expect(screen.getByText(/Legacy strategy text/)).toBeInTheDocument();
   });
 });

@@ -3,6 +3,7 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { go } from './nav';
 
 vi.mock('@google/genai', () => ({ Type: {}, GoogleGenAI: vi.fn() }));
 
@@ -109,7 +110,7 @@ describe('timed and duration logging', () => {
   it('library filters by style', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: /^Exercises$/ }));
+    await go(user, 'exercises');
     await user.click(within(screen.getByRole('group', { name: /Filter by style/ })).getByRole('button', { name: /Yoga/ }));
     expect(screen.getByText(/Child’s Pose/)).toBeInTheDocument();
     expect(screen.queryByText('Barbell Back Squat')).not.toBeInTheDocument();

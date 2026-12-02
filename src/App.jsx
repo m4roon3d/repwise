@@ -13,11 +13,14 @@ import Onboarding from './components/Onboarding';
 import PlanWhy from './components/PlanWhy';
 import ProgressView from './components/ProgressView';
 import HealthView from './components/HealthView';
+import TodayView from './components/TodayView';
+import YouView from './components/YouView';
+import { applyTheme, loadTheme, saveTheme } from './services/theme';
 import { latestLabsForProfile } from './services/labs';
 import { describeBodyCompForPrompt } from './services/bodyComp';
 import { AboutYou, FitnessTest, HealthCheck, InjuryGrid, profileCompleteness } from './components/HealthSections';
 import { retestDue } from './services/baseline';
-import { ChatIcon, CoachIcon, ExercisesIcon, HealthIcon, KeyIcon, ProgressIcon, WorkoutIcon } from './components/Icons';
+import { BackIcon, FuelIcon, KeyIcon, SparkIcon, TodayIcon, WorkoutIcon, YouIcon } from './components/Icons';
 import {
   appendFeedback,
   loadApiKey,
@@ -99,14 +102,28 @@ function ProfileApp({ profileId, onSwitch, onAddPerson, onRemovePerson }) {
   const people = listProfiles();
   // The top app bar sits on the page photo, then takes a solid surface once the page scrolls (M3 behaviour).
   const [scrolled, setScrolled] = useState(false);
-  const [healthSection, setHealthSection] = useState('labs');
+  const [theme, setTheme] = useState(() => loadTheme());
+  useEffect(() => {
+    applyTheme(theme);
+    if (theme !== 'system' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const on = () => applyTheme('system');
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, [theme]);
+  const changeTheme = (id) => {
+    saveTheme(id);
+    setTheme(id);
+  };
+  // Start on Today: one tap from the next session. "Start workout" opens that day and its first exercise.
+  const [routineFocus, setRoutineFocus] = useState(null);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
-  const [tab, setTab] = useState(() => (loadPlan() ? 'routine' : 'assess'));
+  const [tab, setTab] = useState(() => (loadPlan() ? 'today' : 'assess'));
   const [apiKey, setApiKey] = useState(() => loadApiKey());
   const [model, setModel] = useState(() => loadModel());
   const [profile, setProfile] = useState(() => loadProfile());
@@ -545,6 +562,26 @@ function ProfileApp({ profileId, onSwitch, onAddPerson, onRemovePerson }) {
       )}
 
       <main className="main-content">
+        {YOU_PAGES.has(tab) && (tab !== 'assess' || onboarded) && (
+          <button type="button" className="back-link" onClick={() => setTab('you')}>
+            <BackIcon size={16} /> You
+          </button>
+        )}
+
+        {tab === 'today' && (
+          <TodayView
+            profile={profile}
+            plan={plan}
+            logs={logs}
+            onOpen={setTab}
+            onStart={(weekIdx, dayIdx) => {
+              setRoutineFocus({ weekIdx, dayIdx, n: Date.now() });
+              setTab('routine');
+            }}
+          />
+        )}
+
+        {tab === 'you' && <YouView profile={profile} onOpen={setTab} onSettings={() => setSettingsOpen(true)} />}
         {tab === 'assess' && (
           <HealthNotice
             acknowledged={healthAck}
@@ -602,6 +639,7 @@ function ProfileApp({ profileId, onSwitch, onAddPerson, onRemovePerson }) {
         {tab === 'routine' && (
           <RoutineView
             plan={plan}
+            focus={routineFocus}
             onSwapExercise={handleSwapExercise}
             onAdaptDay={handleAdaptDay}
             onSubmitFeedback={handleFeedback}
@@ -632,22 +670,10 @@ function ProfileApp({ profileId, onSwitch, onAddPerson, onRemovePerson }) {
           />
         )}
 
-        {tab === 'health' && (
-          <div className="segmented health-switch" role="tablist" aria-label="Health section">
-            {[
-              ['labs', 'Blood reports'],
-              ['nutrition', 'Nutrition'],
-            ].map(([v, l]) => (
-              <button key={v} type="button" role="tab" aria-selected={healthSection === v} className={healthSection === v ? 'seg-active' : ''} onClick={() => setHealthSection(v)}>
-                {l}
-              </button>
-            ))}
-          </div>
-        )}
-        {tab === 'health' && healthSection === 'nutrition' && (
+        {tab === 'fuel' && (
           <NutritionView key={profileId} profile={profile} onProfileChange={handleProfileChange} plan={plan} apiKey={apiKey} model={model} />
         )}
-        {tab === 'health' && healthSection === 'labs' && (
+        {tab === 'health' && (
           <HealthView
             reports={reports}
             profile={profile}
@@ -672,10 +698,7 @@ function ProfileApp({ profileId, onSwitch, onAddPerson, onRemovePerson }) {
             onAsk={apiKey ? askQuestion : null}
             onRetest={() => setTab('assess')}
             plan={plan}
-            onOpenNutrition={() => {
-              setHealthSection('nutrition');
-              setTab('health');
-            }}
+            onOpenNutrition={() => setTab('fuel')}
           />
         )}
 
@@ -705,72 +728,26 @@ function ProfileApp({ profileId, onSwitch, onAddPerson, onRemovePerson }) {
       </main>
 
       <nav className="bottom-nav" aria-label="Primary navigation">
-        <button
-          type="button"
-          className={`nav-item ${tab === 'assess' ? 'nav-active' : ''}`}
-          aria-current={tab === 'assess' ? 'page' : undefined}
-          onClick={() => setTab('assess')}
-        >
-          <span className="nav-icon-wrap">
-            <CoachIcon size={21} />
-          </span>
-          <span className="nav-label">Coach</span>
-        </button>
-        <button
-          type="button"
-          className={`nav-item ${tab === 'routine' ? 'nav-active' : ''}`}
-          aria-current={tab === 'routine' ? 'page' : undefined}
-          onClick={() => setTab('routine')}
-        >
-          <span className="nav-icon-wrap">
-            <WorkoutIcon size={21} />
-          </span>
-          <span className="nav-label">Workout</span>
-        </button>
-        <button
-          type="button"
-          className={`nav-item ${tab === 'ask' ? 'nav-active' : ''}`}
-          aria-current={tab === 'ask' ? 'page' : undefined}
-          onClick={() => setTab('ask')}
-        >
-          <span className="nav-icon-wrap">
-            <ChatIcon size={21} />
-          </span>
-          <span className="nav-label">Ask</span>
-        </button>
-        <button
-          type="button"
-          className={`nav-item ${tab === 'health' ? 'nav-active' : ''}`}
-          aria-current={tab === 'health' ? 'page' : undefined}
-          onClick={() => setTab('health')}
-        >
-          <span className="nav-icon-wrap">
-            <HealthIcon size={21} />
-          </span>
-          <span className="nav-label">Health</span>
-        </button>
-        <button
-          type="button"
-          className={`nav-item ${tab === 'progress' ? 'nav-active' : ''}`}
-          aria-current={tab === 'progress' ? 'page' : undefined}
-          onClick={() => setTab('progress')}
-        >
-          <span className="nav-icon-wrap">
-            <ProgressIcon size={21} />
-          </span>
-          <span className="nav-label">Progress</span>
-        </button>
-        <button
-          type="button"
-          className={`nav-item nav-exercises ${tab === 'library' ? 'nav-active' : ''}`}
-          aria-current={tab === 'library' ? 'page' : undefined}
-          onClick={() => setTab('library')}
-        >
-          <span className="nav-icon-wrap">
-            <ExercisesIcon size={21} />
-          </span>
-          <span className="nav-label">Exercises</span>
-        </button>
+        {NAV.map(([id, label, Icon, extra]) => {
+          const active = id === 'you' ? tab === 'you' || YOU_PAGES.has(tab) : tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              className={`nav-item ${extra || ''} ${active ? 'nav-active' : ''}`}
+              aria-current={active ? 'page' : undefined}
+              onClick={() => {
+                if (id === 'routine') setRoutineFocus(null);
+                setTab(id);
+              }}
+            >
+              <span className="nav-icon-wrap">
+                <Icon size={extra ? 24 : 21} />
+              </span>
+              <span className="nav-label">{label}</span>
+            </button>
+          );
+        })}
       </nav>
 
       <SettingsModal
@@ -780,6 +757,8 @@ function ProfileApp({ profileId, onSwitch, onAddPerson, onRemovePerson }) {
         model={model}
         onSaveSettings={handleSaveSettings}
         onDataImported={handleDataImported}
+        theme={theme}
+        onThemeChange={changeTheme}
         onOpenDiagnostics={() => {
           setSettingsOpen(false);
           setTab('diagnostics');
@@ -790,7 +769,15 @@ function ProfileApp({ profileId, onSwitch, onAddPerson, onRemovePerson }) {
   );
 }
 
-const PAGE_TITLES = { assess: 'Coach', routine: 'Workout', ask: 'Ask', health: 'Health', progress: 'Progress', library: 'Exercises', diagnostics: 'Diagnostics' };
+const PAGE_TITLES = { today: 'Today', assess: 'My plan', routine: 'Train', ask: 'Coach', fuel: 'Fuel', you: 'You', health: 'Health', progress: 'Progress', library: 'Exercises', diagnostics: 'Diagnostics' };
+const YOU_PAGES = new Set(['progress', 'health', 'assess', 'library', 'diagnostics']);
+const NAV = [
+  ['today', 'Today', TodayIcon],
+  ['routine', 'Train', WorkoutIcon],
+  ['ask', 'Coach', SparkIcon, 'nav-coach'],
+  ['fuel', 'Fuel', FuelIcon],
+  ['you', 'You', YouIcon],
+];
 
 const EXTRA_SECTIONS = [
   ['health', 'Health check', '❤️'],

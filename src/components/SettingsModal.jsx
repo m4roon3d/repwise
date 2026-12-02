@@ -1,6 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { testGeminiConnection } from '../services/geminiCoach';
 import { exportBackupJson, importBackupJson } from '../services/storage';
+import { THEMES } from '../services/theme';
+
+const SWATCH = {
+  studio: ['#0b0c0c', '#3ddc97', '#ffb547'],
+  sage: ['#f1f6f1', '#006c4c', '#cde9da'],
+  system: ['linear-gradient(135deg, #0b0c0c 50%, #f1f6f1 50%)', '#3ddc97', '#006c4c'],
+};
 
 const MODEL_PRESETS = [
   { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash (Fast Default)' },
@@ -17,6 +24,8 @@ export default function SettingsModal({
   onSaveSettings,
   onDataImported,
   onOpenDiagnostics,
+  theme = 'studio',
+  onThemeChange = () => {},
 }) {
   const [draftKey, setDraftKey] = useState(apiKey);
   const [draftModel, setDraftModel] = useState(model);
@@ -99,12 +108,28 @@ export default function SettingsModal({
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div>
-            <h2>BYOK AI Settings & Backup</h2>
+            <h2>Settings</h2>
             <p className="muted">Stored strictly in your browser&apos;s localStorage. Zero servers.</p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
             ✕
           </button>
+        </div>
+
+        <div className="form-group">
+          <span className="eyebrow" id="look-label">Look</span>
+          <div className="theme-picker" role="group" aria-labelledby="look-label" style={{ marginTop: '8px' }}>
+            {THEMES.map((t) => (
+              <button key={t.id} type="button" className="theme-option" aria-pressed={theme === t.id} onClick={() => onThemeChange(t.id)}>
+                <span className="theme-swatch" style={{ background: SWATCH[t.id][0] }} aria-hidden="true">
+                  <span style={{ background: SWATCH[t.id][1] }} />
+                  <span style={{ background: SWATCH[t.id][2] }} />
+                </span>
+                <strong>{t.label}</strong>
+                <small>{t.hint}</small>
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="form-group">

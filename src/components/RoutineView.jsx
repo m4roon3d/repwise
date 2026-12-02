@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import ExercisePhotos from './ExercisePhotos';
 import { EXERCISE_MAP, EQUIPMENT_TIER_LABELS } from '../services/catalogFilter';
 import { SAFETY_SHORT } from './HealthNotice';
@@ -31,6 +31,7 @@ export default function RoutineView({
   onSubmitFeedback,
   busyKey,
   onGoToAssessment,
+  focus = null,
 }) {
   const [selectedWeekIdx, setSelectedWeekIdx] = useState(0);
   const [selectedDayIdx, setSelectedDayIdx] = useState(0);
@@ -50,6 +51,21 @@ export default function RoutineView({
     setCustomAdaptText('');
     setFeedbackSent('');
   }, [plan?.generatedAt]);
+
+  // Opened from Today's "Start workout": jump to that day and open its first exercise.
+  const startRef = useRef(null);
+  const [pendingStart, setPendingStart] = useState(false);
+  useEffect(() => {
+    if (!focus) return;
+    setSelectedWeekIdx(focus.weekIdx);
+    setSelectedDayIdx(focus.dayIdx);
+    setPendingStart(true);
+  }, [focus?.n]);
+  useEffect(() => {
+    if (!pendingStart) return;
+    setPendingStart(false);
+    startRef.current?.();
+  }, [pendingStart, selectedWeekIdx, selectedDayIdx]);
 
   if (!plan || !plan.weeks?.length) {
     return (
@@ -80,9 +96,11 @@ export default function RoutineView({
   const nextIdx = dayItems.findIndex((it) => EXERCISE_MAP[it.exercise_id] && !loggedToday(it.exercise_id));
   const startedToday = dayItems.some((it) => loggedToday(it.exercise_id));
   const startNext = () => {
+    if (nextIdx < 0) return;
     setStartSignal((s) => ({ idx: nextIdx, n: s.n + 1 }));
     document.getElementById(`ex-card-${nextIdx}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
   };
+  startRef.current = startNext;
 
   if (!day) return null;
 

@@ -14,7 +14,7 @@ const niceTicks = (min, max) => {
  * One measure over time: 2px line, 8px points with a surface ring, three recessive gridlines,
  * first/last date on the x-axis, and tap/hover to read any point. A hidden table carries the data for screen readers.
  */
-export default function TrendChart({ title, points, format = (v) => String(v), dateLabel = (d) => d, color = '#006c4c', better }) {
+export default function TrendChart({ title, points, format = (v) => String(v), dateLabel = (d) => d, color = 'var(--accent)', better }) {
   const [sel, setSel] = useState(points.length - 1);
   const uid = useId().replace(/:/g, '');
   if (!points.length) return null;
@@ -57,7 +57,7 @@ export default function TrendChart({ title, points, format = (v) => String(v), d
         </defs>
         {niceTicks(lo + padY, hi - padY).map((t, i) => (
           <g key={i}>
-            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="#eef2f5" strokeWidth="1" />
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="var(--chart-grid)" strokeWidth="1" />
             <text x={PAD.l - 6} y={y(t) + 3.5} textAnchor="end" className="trend-axis">
               {format(t)}
             </text>
@@ -71,13 +71,13 @@ export default function TrendChart({ title, points, format = (v) => String(v), d
         )}
         {points.length > 1 && <path d={`${path} L${x(points.length - 1)},${H - PAD.b} L${x(0)},${H - PAD.b} Z`} fill={`url(#fill${uid})`} />}
         {points.length > 1 && <path d={path} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />}
-        <line x1={sx} x2={sx} y1={PAD.t - 4} y2={H - PAD.b} stroke="#cbd5e1" strokeWidth="1" strokeDasharray="2 3" />
+        <line x1={sx} x2={sx} y1={PAD.t - 4} y2={H - PAD.b} stroke="var(--border)" strokeWidth="1" strokeDasharray="2 3" />
         {points.map((p, i) => (
-          <circle key={i} cx={x(i)} cy={y(p.value)} r={i === sel ? 5 : 4} fill={i === sel ? color : '#fff'} stroke={i === sel ? '#fff' : color} strokeWidth="2" />
+          <circle key={i} cx={x(i)} cy={y(p.value)} r={i === sel ? 5 : 4} fill={i === sel ? color : 'var(--bg)'} stroke={i === sel ? 'var(--bg)' : color} strokeWidth="2" />
         ))}
         <g transform={`translate(${tipX},2)`} className="trend-tip">
-          <rect width={tipW} height="18" rx="9" fill="#0f172a" />
-          <text x={tipW / 2} y="12.5" textAnchor="middle" fill="#fff">
+          <rect width={tipW} height="18" rx="9" fill="var(--text)" />
+          <text x={tipW / 2} y="12.5" textAnchor="middle" fill="var(--bg)">
             {format(s.value)} · {dateLabel(s.date)}
           </text>
         </g>
@@ -127,14 +127,14 @@ export function MiniBars({ title, bars, max, formatLabel, note, target }) {
         {note && <span className="trend-change trend-flat">{note}</span>}
       </figcaption>
       <svg viewBox={`0 0 ${W} ${h}`} className="trend-svg" role="img" aria-label={`${title}: ${bars.map((b) => `${formatLabel(b)} ${b.value}`).join(', ')}`}>
-        <line x1={PAD.l} x2={W - PAD.r} y1={base} y2={base} stroke="#e6eaef" />
+        <line x1={PAD.l} x2={W - PAD.r} y1={base} y2={base} stroke="var(--chart-grid)" />
         {target > 0 && <line className="trend-target" x1={PAD.l} x2={W - PAD.r} y1={base - (target / top) * (base - 16)} y2={base - (target / top) * (base - 16)} />}
         {bars.map((b, i) => {
           const bh = (b.value / top) * (base - 16);
           const bx = PAD.l + i * bw + 2;
           return (
             <g key={i}>
-              {b.value > 0 && <rect x={bx} y={base - bh} width={bw - 4} height={bh} rx="4" fill={b.highlight ? '#006c4c' : '#a9cfbb'} />}
+              {b.value > 0 && <rect x={bx} y={base - bh} width={bw - 4} height={bh} rx="4" fill={b.highlight ? 'var(--accent)' : 'var(--chart-bar)'} />}
               {bars.length <= 8 && (
                 <text x={bx + (bw - 4) / 2} y={base - bh - 4} textAnchor="middle" className="trend-axis">
                   {b.value}

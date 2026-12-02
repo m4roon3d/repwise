@@ -11,6 +11,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/inter-tight": "^5.3.0",
     "@fontsource/montserrat": "^5.3.0",
     "@fontsource/roboto": "^5.3.0",
     "@google/genai": "^1.0.0",

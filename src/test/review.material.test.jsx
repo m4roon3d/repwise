@@ -3,6 +3,7 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { go } from './nav';
 import App from '../App';
 import HealthView from '../components/HealthView';
 import { DEFAULT_PROFILE, saveProfile, savePlan } from '../services/storage';
@@ -22,9 +23,10 @@ describe('top app bar and navigation', () => {
     const user = userEvent.setup();
     render(<App />);
     expect(screen.getByRole('heading', { level: 1, name: 'Repwise' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Health' }));
+    await go(user, 'health');
     expect(screen.getByRole('heading', { level: 2, name: 'Health' })).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Exercises' })).toHaveLength(1);
+    await go(user, 'you');
+    expect(screen.getAllByRole('button', { name: /^Exercises/ })).toHaveLength(1);
     expect(screen.getByLabelText(/Switch person/i)).toBeInTheDocument();
   });
 });
@@ -34,8 +36,8 @@ describe('Start workout button', () => {
     await seedPlan();
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: 'Workout' }));
-    await user.click(screen.getByRole('button', { name: 'Start workout' }));
+    await user.click(screen.getByRole('button', { name: 'Start workout' })); // from Today: opens Train on the first exercise
+    expect(screen.getByRole('heading', { level: 2, name: 'Train' })).toBeInTheDocument();
     const first = document.getElementById('ex-card-0');
     const form = first.querySelector('.log-form');
     expect(form).not.toBeNull();
@@ -65,8 +67,10 @@ describe('page photo', () => {
     const { container } = render(<App />);
     const backdrop = () => container.querySelector('.page-backdrop');
     expect(backdrop()).toHaveAttribute('aria-hidden', 'true');
-    expect(backdrop().style.backgroundImage).toMatch(/bg\/routine\.jpg/); // opens on Workout once a plan exists
-    await user.click(screen.getByRole('button', { name: 'Health' }));
+    expect(backdrop().style.backgroundImage).toMatch(/bg\/assess\.jpg/); // Today hides it in CSS; the element stays
+    await go(user, 'train');
+    expect(backdrop().style.backgroundImage).toMatch(/bg\/routine\.jpg/);
+    await go(user, 'health');
     expect(backdrop().style.backgroundImage).toMatch(/bg\/health\.jpg/);
   });
 });

@@ -3,6 +3,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { go } from './nav';
 
 const { mockGenerateContent } = vi.hoisted(() => ({ mockGenerateContent: vi.fn() }));
 vi.mock('@google/genai', () => ({
@@ -25,13 +26,15 @@ async function seedPlan(profile = DEFAULT_PROFILE) {
   savePlan(await generateAdaptivePlan(profile, filterSafeExercises(profile), '', 'm'));
 }
 const withKey = () => localStorage.setItem('mf_byok_gemini_api_key', 'AIza-test');
-const openAsk = (user) => user.click(screen.getByRole('button', { name: /^Ask$/ }));
+const openAsk = (user) => go(user, 'coach');
 
 describe('Workout logging UI', () => {
   it('logs a session, then shows last time + a next-load tip, and persists it', async () => {
     await seedPlan();
     const user = userEvent.setup();
     const { unmount } = render(<App />);
+
+    await go(user, 'train');
 
     await user.click(screen.getAllByRole('button', { name: /Log sets/i })[0]);
     const form = document.querySelector('.log-form');
@@ -48,6 +51,7 @@ describe('Workout logging UI', () => {
 
     unmount();
     render(<App />); // survives a reload
+    await go(user, 'train');
     expect(screen.getByText(/Last time \(today\): 10×20 kg/)).toBeInTheDocument();
   });
 
@@ -55,6 +59,7 @@ describe('Workout logging UI', () => {
     await seedPlan();
     const user = userEvent.setup();
     render(<App />);
+    await go(user, 'train');
     await user.click(screen.getAllByRole('button', { name: /Log sets/i })[0]);
     await user.click(within(document.querySelector('.log-form')).getByRole('button', { name: 'Save' }));
     expect(screen.getByRole('alert')).toHaveTextContent(/at least one set/i);
@@ -70,6 +75,7 @@ describe('Workout logging UI', () => {
     await seedPlan({ ...DEFAULT_PROFILE, unitSystem: 'imperial' });
     const user = userEvent.setup();
     render(<App />);
+    await go(user, 'train');
     await user.click(screen.getAllByRole('button', { name: /Log sets/i })[0]);
     await user.type(screen.getByLabelText(/Set 1 weight in lb/i), '45');
     await user.type(screen.getByLabelText(/Set 1 reps/i), '10');
@@ -82,6 +88,7 @@ describe('Workout logging UI', () => {
     await seedPlan();
     const user = userEvent.setup();
     render(<App />);
+    await go(user, 'train');
     const top = Number(document.querySelector('.rx-grid .rx-pill:nth-child(2) strong').textContent.split('–')[1]);
     const sets = Number(document.querySelector('.rx-grid .rx-pill:nth-child(1) strong').textContent);
     await user.click(screen.getAllByRole('button', { name: /Log sets/i })[0]);
@@ -156,7 +163,7 @@ describe('Ask Your Coach', () => {
     await openAsk(user);
     await user.type(screen.getByLabelText(/Your question/i), 'Slow one');
     await user.click(screen.getByRole('button', { name: /^Send$/ }));
-    await user.click(screen.getByRole('button', { name: /Exercises/i }));
+    await go(user, 'exercises');
     await act(async () => release(ok('Late but here')));
     await waitFor(() => expect(loadCoachChat().map((m) => m.text)).toContain('Late but here'));
     await openAsk(user);
@@ -181,6 +188,7 @@ describe('Form coaching', () => {
     mockGenerateContent.mockResolvedValueOnce(ok('Brace and sit back.'));
     const user = userEvent.setup();
     render(<App />);
+    await go(user, 'train');
     const firstName = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent).find((t) => /^\d+\.\s/.test(t)).replace(/^\d+\.\s/, '');
     await user.click(screen.getAllByRole('button', { name: /Form help/i })[0]);
     expect(screen.getByText(`Focus: ${firstName}`)).toBeInTheDocument();

@@ -5,6 +5,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { go } from './nav';
 
 const { mockGenerateContent } = vi.hoisted(() => ({ mockGenerateContent: vi.fn() }));
 vi.mock('@google/genai', () => ({
@@ -129,7 +130,7 @@ describe('Plan generation error handling', () => {
     expect(screen.queryByText(/model overloaded/i)).not.toBeInTheDocument();
   });
 
-  it('persists the generated plan and restores it (on the Workout tab) after a reload', async () => {
+  it('persists the generated plan and restores it (opens on Today, plan on Train) after a reload', async () => {
     const user = userEvent.setup();
     const first = render(<App />);
     await user.click(screen.getByRole('button', { name: /Generate 4-Week Block/i }));
@@ -138,6 +139,8 @@ describe('Plan generation error handling', () => {
     first.unmount();
 
     render(<App />);
+    expect(screen.getByRole('button', { name: 'Start workout' })).toBeInTheDocument();
+    await go(user, 'train');
     expect(await screen.findByText('Week 1')).toBeInTheDocument();
     expect(exerciseTitles()).toEqual(before);
   });
@@ -243,9 +246,13 @@ describe('Accessibility', () => {
   it('bottom nav marks the active tab with aria-current', async () => {
     const user = userEvent.setup();
     render(<App />);
-    expect(screen.getByRole('button', { name: /Coach/i })).toHaveAttribute('aria-current', 'page');
-    await user.click(screen.getByRole('button', { name: /Exercises/i }));
-    expect(screen.getByRole('button', { name: /Exercises/i })).toHaveAttribute('aria-current', 'page');
+    const nav = screen.getByRole('navigation', { name: 'Primary navigation' });
+    expect(within(nav).getByRole('button', { name: /^You$/ })).toHaveAttribute('aria-current', 'page'); // new person: My plan, under You
+    await go(user, 'exercises');
+    expect(within(nav).getByRole('button', { name: /^You$/ })).toHaveAttribute('aria-current', 'page');
+    await go(user, 'fuel');
+    expect(within(nav).getByRole('button', { name: /^Fuel$/ })).toHaveAttribute('aria-current', 'page');
+    await go(user, 'exercises');
     expect(screen.getByRole('heading', { name: /Exercise library/i })).toBeInTheDocument();
   });
 });

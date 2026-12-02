@@ -3,6 +3,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { go } from './nav';
 
 const { mockGenerateContent } = vi.hoisted(() => ({ mockGenerateContent: vi.fn() }));
 vi.mock('@google/genai', () => ({
@@ -291,9 +292,7 @@ describe('Health tab', () => {
     saveOnboarded(true);
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: 'Health' }));
-    expect(screen.getByRole('tab', { name: 'Blood reports' })).toHaveAttribute('aria-selected', 'true');
-    await user.click(screen.getByRole('tab', { name: 'Nutrition' }));
+    await go(user, 'fuel');
     expect(screen.getByRole('heading', { name: 'Your daily targets' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Scan barcode' })).toBeInTheDocument();
   });

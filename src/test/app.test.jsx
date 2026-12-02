@@ -5,17 +5,12 @@ import userEvent from '@testing-library/user-event';
 import App from '../App';
 
 describe('Repwise End-to-End UI Flow', () => {
-  it('renders clean vector bottom tabs (Coach, Workout, Ask, Health, Progress, Exercises) without raw emojis', () => {
+  it('renders clean vector bottom tabs (Today, Train, Coach, Fuel, You) without raw emojis', () => {
     render(<App />);
     const nav = screen.getByRole('navigation', { name: /Primary navigation/i });
-    expect(nav).toHaveTextContent('Coach');
-    expect(nav).toHaveTextContent('Workout');
-    expect(nav).toHaveTextContent('Ask');
-    expect(nav).toHaveTextContent('Health');
-    expect(nav).toHaveTextContent('Progress');
-    expect(nav).toHaveTextContent('Exercises');
+    for (const t of ['Today', 'Train', 'Coach', 'Fuel', 'You']) expect(nav).toHaveTextContent(t);
     expect(nav.textContent).not.toMatch(/[🎯⚡📚]/);
-    expect(nav.querySelectorAll('svg').length).toBe(6);
+    expect(nav.querySelectorAll('svg').length).toBe(5);
   });
 
   it('generates a 4-week training block and shows real start/finish photos for each exercise', async () => {
@@ -77,6 +72,6 @@ describe('Repwise End-to-End UI Flow', () => {
     expect(screen.getByText(/Weight \(lbs\)/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /API Key/i }));
-    expect(screen.getByText(/BYOK AI Settings & Backup/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Settings$/)).toBeInTheDocument();
   });
 });

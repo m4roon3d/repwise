@@ -3,6 +3,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { go } from './nav';
 
 const { mockGenerateContent } = vi.hoisted(() => ({ mockGenerateContent: vi.fn() }));
 vi.mock('@google/genai', () => ({
@@ -98,6 +99,7 @@ describe('guided setup', () => {
     localStorage.setItem('mf_byok_gemini_api_key', 'k');
     const user = userEvent.setup();
     render(<App />);
+    await go(user, 'train');
     await screen.findByText('Week 1');
     await user.click(screen.getByRole('button', { name: /Why this plan/i }));
     await user.click(screen.getAllByRole('button', { name: /Ask the coach about this/i })[0]);

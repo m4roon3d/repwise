@@ -3,6 +3,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { go } from './nav';
 
 const { mockGenerateContent } = vi.hoisted(() => ({ mockGenerateContent: vi.fn() }));
 vi.mock('@google/genai', () => ({
@@ -85,7 +86,7 @@ describe('training trends', () => {
 });
 
 describe('Progress tab', () => {
-  const open = async (user) => user.click(screen.getByRole('button', { name: /^Progress$/ }));
+  const open = async (user) => go(user, 'progress');
 
   it('typing a scan in shows tiles, updates profile weight, and a second scan shows changes, insights and charts', async () => {
     const user = userEvent.setup();
@@ -168,7 +169,7 @@ describe('phone photo pickers', () => {
     localStorage.setItem('mf_byok_gemini_api_key', 'k');
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: /^Progress$/ }));
+    await go(user, 'progress');
     expect(screen.getByLabelText(/Upload scan photo/)).toHaveAttribute('accept', 'image/*');
     expect(screen.getByLabelText(/Upload scan PDF/)).toHaveAttribute('accept', 'application/pdf,.pdf');
   });
@@ -187,7 +188,7 @@ describe('phone photo pickers', () => {
     mockGenerateContent.mockResolvedValueOnce(ok({ is_body_composition_report: true, test_date: '2026-11-25', weightKg: 78 }));
     const user = userEvent.setup({ applyAccept: true });
     render(<App />);
-    await user.click(screen.getByRole('button', { name: /^Progress$/ }));
+    await go(user, 'progress');
     await user.upload(screen.getByLabelText(/Upload scan photo/), new File([new Uint8Array(300)], 'IMG_9.HEIC', { type: 'image/heic' }));
     expect(await screen.findByText(/Check these against your report/)).toBeInTheDocument();
   });

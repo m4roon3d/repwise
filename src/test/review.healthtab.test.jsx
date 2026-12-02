@@ -3,6 +3,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { go } from './nav';
 
 const { mockGenerateContent } = vi.hoisted(() => ({ mockGenerateContent: vi.fn() }));
 vi.mock('@google/genai', () => ({
@@ -20,7 +21,7 @@ import { filterSafeExercises } from '../services/catalogFilter';
 beforeEach(() => mockGenerateContent.mockReset());
 const ok = (obj) => ({ candidates: [{ finishReason: 'STOP' }], text: JSON.stringify(obj) });
 const report = (id, date, markers, extra = {}) => ({ id, date, source: 'manual', markers, ...extra });
-const tab = (user) => user.click(screen.getByRole('button', { name: /^Health$/ }));
+const tab = (user) => go(user, 'health');
 
 describe('lab report service', () => {
   it('sanitizes AI output: strings only, capped, unknown keys dropped', () => {
@@ -153,7 +154,7 @@ describe('Health tab', () => {
     localStorage.setItem('mf_profile_v1', JSON.stringify({ ...DEFAULT_PROFILE, labs: { markers: [{ name: 'Fasting glucose', value: 115, unit: 'mg/dL' }] } }));
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: /^Coach$/ }));
+    await go(user, 'plan');
     await user.click(screen.getByRole('button', { name: /Generate 4-Week Block/i }));
     expect(await screen.findByRole('heading', { name: /Cardio finisher/ })).toBeInTheDocument();
     expect(loadPlan().weeks[0].days[0].finisher).toBeTruthy();
