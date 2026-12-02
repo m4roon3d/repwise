@@ -32,22 +32,16 @@ describe('top app bar and navigation', () => {
 });
 
 describe('Start workout button', () => {
-  it('opens the first exercise to log, then moves on to the next one', async () => {
+  it('opens live mode on the first exercise; the inline log stays available on Train', async () => {
     await seedPlan();
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole('button', { name: 'Start workout' })); // from Today: opens Train on the first exercise
+    await user.click(screen.getByRole('button', { name: 'Start workout' })); // from Today
+    const live = screen.getByRole('dialog', { name: 'Live workout' });
+    expect(within(live).getByText(/Exercise 1 of/)).toBeInTheDocument();
+    await user.click(within(live).getByRole('button', { name: 'End workout' }));
     expect(screen.getByRole('heading', { level: 2, name: 'Train' })).toBeInTheDocument();
-    const first = document.getElementById('ex-card-0');
-    const form = first.querySelector('.log-form');
-    expect(form).not.toBeNull();
-    const reps = within(form).getAllByLabelText(/reps|seconds|minutes/i)[0];
-    await user.clear(reps);
-    await user.type(reps, '8');
-    await user.click(within(form).getByRole('button', { name: 'Save' }));
-
-    await user.click(screen.getByRole('button', { name: 'Next exercise' }));
-    expect(document.getElementById('ex-card-1').querySelector('.log-form')).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: /Log sets|Log holds|Log session/ }).length).toBeGreaterThan(0);
   });
 });
 

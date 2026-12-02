@@ -32,6 +32,7 @@ export default function RoutineView({
   busyKey,
   onGoToAssessment,
   focus = null,
+  onStartLive = null,
 }) {
   const [selectedWeekIdx, setSelectedWeekIdx] = useState(0);
   const [selectedDayIdx, setSelectedDayIdx] = useState(0);
@@ -59,7 +60,7 @@ export default function RoutineView({
     if (!focus) return;
     setSelectedWeekIdx(focus.weekIdx);
     setSelectedDayIdx(focus.dayIdx);
-    setPendingStart(true);
+    if (focus.start) setPendingStart(true);
   }, [focus?.n]);
   useEffect(() => {
     if (!pendingStart) return;
@@ -456,7 +457,7 @@ export default function RoutineView({
         {feedbackSent && <div className="status-banner status-success">{feedbackSent}</div>}
       </section>
       {day && nextIdx >= 0 && (
-        <button type="button" className="fab" onClick={startNext}>
+        <button type="button" className="fab" onClick={() => (onStartLive ? onStartLive(safeWeekIdx, safeDayIdx) : startNext())}>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
           {startedToday ? 'Next exercise' : 'Start workout'}
         </button>

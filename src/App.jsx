@@ -15,6 +15,7 @@ import ProgressView from './components/ProgressView';
 import HealthView from './components/HealthView';
 import TodayView from './components/TodayView';
 import YouView from './components/YouView';
+import LiveWorkout from './components/LiveWorkout';
 import { applyTheme, loadTheme, saveTheme } from './services/theme';
 import { latestLabsForProfile } from './services/labs';
 import { describeBodyCompForPrompt } from './services/bodyComp';
@@ -117,6 +118,12 @@ function ProfileApp({ profileId, onSwitch, onAddPerson, onRemovePerson }) {
   };
   // Start on Today: one tap from the next session. "Start workout" opens that day and its first exercise.
   const [routineFocus, setRoutineFocus] = useState(null);
+  const [live, setLive] = useState(null); // { weekIdx, dayIdx } while a live workout is open
+  const openLive = (weekIdx, dayIdx) => {
+    setRoutineFocus({ weekIdx, dayIdx, n: Date.now() });
+    setTab('routine');
+    setLive({ weekIdx, dayIdx });
+  };
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
     onScroll();
@@ -574,10 +581,7 @@ function ProfileApp({ profileId, onSwitch, onAddPerson, onRemovePerson }) {
             plan={plan}
             logs={logs}
             onOpen={setTab}
-            onStart={(weekIdx, dayIdx) => {
-              setRoutineFocus({ weekIdx, dayIdx, n: Date.now() });
-              setTab('routine');
-            }}
+            onStart={openLive}
           />
         )}
 
@@ -640,6 +644,7 @@ function ProfileApp({ profileId, onSwitch, onAddPerson, onRemovePerson }) {
           <RoutineView
             plan={plan}
             focus={routineFocus}
+            onStartLive={openLive}
             onSwapExercise={handleSwapExercise}
             onAdaptDay={handleAdaptDay}
             onSubmitFeedback={handleFeedback}
@@ -749,6 +754,18 @@ function ProfileApp({ profileId, onSwitch, onAddPerson, onRemovePerson }) {
           );
         })}
       </nav>
+
+      {live && plan?.weeks?.[live.weekIdx]?.days?.[live.dayIdx] && (
+        <LiveWorkout
+          day={plan.weeks[live.weekIdx].days[live.dayIdx]}
+          weekNumber={plan.weeks[live.weekIdx].week_number}
+          finisher={plan.weeks[live.weekIdx].days[live.dayIdx].finisher}
+          logs={logs}
+          unitSystem={profile.unitSystem}
+          onLog={handleLogExercise}
+          onClose={() => setLive(null)}
+        />
+      )}
 
       <SettingsModal
         open={settingsOpen}
