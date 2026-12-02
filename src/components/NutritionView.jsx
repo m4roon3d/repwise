@@ -407,6 +407,54 @@ function MealPlanCard({ profile, plan, apiKey, model, targets, onLogMeal }) {
   );
 }
 
+/** Today at a glance: calories left as a ring, the three macros, and what the blood report changed. */
+function FuelGlance({ totals, kcal, carbs, targets, training, water }) {
+  const left = Math.round(kcal - (totals.kcal || 0));
+  const pct = kcal ? Math.min(1, (totals.kcal || 0) / kcal) : 0;
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  const macros = [
+    ['Protein', totals.protein || 0, targets.protein, 'var(--gold)'],
+    ['Carbs', totals.carbs || 0, carbs, 'var(--info)'],
+    ['Fat', totals.fat || 0, targets.fat, 'var(--accent-2)'],
+  ];
+  const drank = (Number(water?.[todayKey()]) || 0) / 1000; // stored in ml
+  return (
+    <section className="fuel-glance" aria-label="Today at a glance">
+      <div className="fuel-top">
+        <svg width="128" height="128" viewBox="0 0 128 128" role="img" aria-label={`${Math.round(totals.kcal || 0)} of ${kcal} calories eaten`}>
+          <circle cx="64" cy="64" r={r} fill="none" stroke="var(--track)" strokeWidth="12" />
+          <circle cx="64" cy="64" r={r} fill="none" stroke={left < 0 ? 'var(--warn-strong)' : 'var(--accent)'} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${Math.max(0.001, pct) * c} ${c}`} transform="rotate(-90 64 64)" />
+          <text x="64" y="64" textAnchor="middle" fill="var(--text)" fontSize="26" fontWeight="800" fontFamily="Inter Tight, Inter, sans-serif">{Math.abs(left).toLocaleString()}</text>
+          <text x="64" y="84" textAnchor="middle" fill="var(--muted)" fontSize="12">{left < 0 ? 'kcal over' : 'kcal left'}</text>
+        </svg>
+        <div className="fuel-macros">
+          {macros.map(([name, got, goal, color]) => (
+            <div key={name}>
+              <div className="fuel-macro-row">
+                <span>{name}</span>
+                <span>{Math.round(got)} / {goal} g</span>
+              </div>
+              <span className="stat-bar" aria-hidden="true"><i style={{ width: `${goal ? Math.min(100, (got / goal) * 100) : 0}%`, background: color }} /></span>
+            </div>
+          ))}
+          <span className="muted">{training ? 'Training day' : 'Rest day'}{targets.waterL ? ` · ${Math.round(drank * 10) / 10} of ${targets.waterL} L water` : ''}</span>
+        </div>
+      </div>
+      {targets.notes.length > 0 && (
+        <div className="fuel-focus">
+          <span className="eyebrow">Shaped by your health</span>
+          <div>
+            {targets.notes.slice(0, 5).map((n) => (
+              <span key={n.id}>{n.title}</span>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function NutritionView({ profile, onProfileChange, plan, apiKey, model }) {
   const targets = useMemo(() => computeTargets(profile, plan), [profile, plan]);
   const diet = sanitizeDiet(profile.diet);
@@ -499,6 +547,7 @@ export default function NutritionView({ profile, onProfileChange, plan, apiKey, 
 
   return (
     <div className="panel-stack nutrition-view">
+      {date === todayKey() && <FuelGlance totals={totals} kcal={dayKcal} carbs={dayCarbs} targets={targets} training={training} water={water} />}
       <section className="card" aria-label="Daily targets">
         <div className="card-head">
           <div>
