@@ -74,6 +74,7 @@ export function suggestNext(entry, item, unitSystem = 'metric') {
 }
 
 const day = 86400000;
+const prettyId = (id) => String(id || '').replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 /** Compact text for prompts: the most recent session per exercise, newest first. */
 export function summarizeLogsForPrompt(logs, unitSystem = 'metric', maxLines = 12) {
@@ -134,4 +135,49 @@ export function weeklySessions(logs, weeks = 8, now = Date.now()) {
     if (idx >= 0 && idx < weeks) out[idx].days.add(new Date(l.ts).toDateString());
   }
   return out.map((w) => ({ start: w.start, count: w.days.size }));
+}
+
+/**
+ * Personal bests: a session whose best set beats every earlier session of that exercise.
+ * Loaded moves compare estimated 1RM (Epley); bodyweight moves compare the most reps in one set; timed moves the longest set.
+ * Returns newest first: { id, name, ts, weightKg, reps, unit, kind: 'load'|'reps'|'time', gain }.
+ */
+export function personalBests(logs = []) {
+  const byEx = new Map();
+  for (const l of [...logs].sort((a, b) => a.ts - b.ts)) {
+    if (!l?.sets?.length) continue;
+    const loaded = !l.unit && l.sets.some((s) => s.weightKg > 0);
+    const kind = l.unit ? 'time' : loaded ? 'load' : 'reps';
+    const best = loaded
+      ? l.sets.filter((s) => s.weightKg > 0).reduce((b, s) => {
+          const e = s.weightKg * (1 + Math.min(s.reps, 12) / 30);
+          return e > b.score ? { score: e, weightKg: s.weightKg, reps: s.reps } : b;
+        }, { score: 0 })
+      : l.sets.reduce((b, s) => (s.reps > b.score ? { score: s.reps, weightKg: 0, reps: s.reps } : b), { score: 0 });
+    const key = `${l.exercise_id}|${kind}`;
+    const prev = byEx.get(key);
+    if (!prev) {
+      byEx.set(key, { score: best.score, prs: [] });
+      continue;
+    }
+    if (best.score > prev.score + 1e-9) {
+      prev.prs.push({ id: l.exercise_id, name: EXERCISE_MAP[l.exercise_id]?.name || prettyId(l.exercise_id), ts: l.ts, weightKg: best.weightKg, reps: best.reps, unit: l.unit || null, kind, gain: best.score - prev.score });
+      prev.score = best.score;
+    }
+  }
+  return [...byEx.values()].flatMap((v) => v.prs).sort((a, b) => b.ts - a.ts);
+}
+
+/** The last `weeks` weeks as Mon–Sun rows of { ts, trained, future } for a calendar grid (oldest first). */
+export function trainingCalendar(logs = [], weeks = 5, now = Date.now()) {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  const monday = d.getTime() - ((d.getDay() + 6) % 7) * day;
+  const trained = new Set(logs.map((l) => new Date(l.ts).toDateString()));
+  return Array.from({ length: weeks }, (_, w) =>
+    Array.from({ length: 7 }, (_, i) => {
+      const ts = monday - (weeks - 1 - w) * 7 * day + i * day + day / 2;
+      return { ts, trained: trained.has(new Date(ts).toDateString()), future: ts > now + day / 2 };
+    })
+  );
 }

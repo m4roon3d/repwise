@@ -23,6 +23,9 @@ describe('Today logic', () => {
     const three = [{ ts: wed - 3 * DAY }, { ts: wed - 2 * DAY }, { ts: wed - DAY }];
     expect(nextSession(plan, three, wed)).toMatchObject({ weekIdx: 1, dayIdx: 0, blockDone: true });
     expect(nextSession(null, [], wed)).toBeNull();
+    // Plans store generatedAt as an ISO string: training before the plan doesn't count.
+    const iso = { ...plan, generatedAt: new Date(wed - 1.5 * DAY).toISOString() };
+    expect(nextSession(iso, three, wed)).toMatchObject({ weekIdx: 0, dayIdx: 1, blockDone: false });
   });
   it('builds the week strip, streak and weekly progress', () => {
     const logs = [{ ts: weekStart(wed) + 10 * 3600000 }, { ts: wed - 7 * DAY }, { ts: wed - 14 * DAY }];
@@ -100,5 +103,47 @@ describe('looks', () => {
     unmount();
     render(<App />);
     expect(document.documentElement.dataset.theme).toBe('sage');
+  });
+});
+
+describe('personal bests and calendar', async () => {
+  const { personalBests, trainingCalendar } = await import('../services/progress');
+  const { prHeadline } = await import('../services/shareCard');
+  it('finds sessions that beat every earlier one, per exercise and kind', () => {
+    const logs = [
+      { exercise_id: 'goblet_squat', ts: 1, sets: [{ reps: 10, weightKg: 20 }] },
+      { exercise_id: 'goblet_squat', ts: 2, sets: [{ reps: 8, weightKg: 20 }] }, // worse
+      { exercise_id: 'goblet_squat', ts: 3, sets: [{ reps: 10, weightKg: 24 }] }, // PR
+      { exercise_id: 'push_up', ts: 4, sets: [{ reps: 12, weightKg: 0 }] },
+      { exercise_id: 'push_up', ts: 5, sets: [{ reps: 15, weightKg: 0 }] }, // reps PR
+      { exercise_id: 'plank', ts: 6, unit: 's', sets: [{ reps: 40, weightKg: 0 }] },
+      { exercise_id: 'plank', ts: 7, unit: 's', sets: [{ reps: 30, weightKg: 0 }] },
+    ];
+    const prs = personalBests(logs);
+    expect(prs.map((p) => [p.id, p.kind, p.ts])).toEqual([['push_up', 'reps', 5], ['goblet_squat', 'load', 3]]);
+    expect(prHeadline(prs[1], 'metric')).toEqual({ big: '24', unit: 'kg', sub: '× 10 reps' });
+    expect(prHeadline(prs[0])).toMatchObject({ big: '15', unit: 'reps' });
+    expect(personalBests([logs[0]])).toEqual([]); // a first session is not a "best"
+  });
+  it('lays out the last five weeks Monday to Sunday', () => {
+    const now = new Date('2026-12-02T12:00:00').getTime(); // a Wednesday
+    const cal = trainingCalendar([{ ts: now }], 5, now);
+    expect(cal).toHaveLength(5);
+    expect(cal[4][2].trained).toBe(true);
+    expect(cal[4][3].future).toBe(true);
+    expect(new Date(cal[0][0].ts).getDay()).toBe(1);
+  });
+  it('shows a shareable personal best on Progress', async () => {
+    const { default: ProgressView } = await import('../components/ProgressView');
+    const t = Date.now();
+    const logs = [
+      { id: 'a', exercise_id: 'goblet_squat', ts: t - 3 * 86400000, sets: [{ reps: 10, weightKg: 20 }] },
+      { id: 'b', exercise_id: 'goblet_squat', ts: t - 3600000, sets: [{ reps: 10, weightKg: 24 }] },
+    ];
+    render(<ProgressView scans={[]} logs={logs} profile={DEFAULT_PROFILE} onSaveScan={() => {}} onDeleteScan={() => {}} onExtract={() => {}} />);
+    const card = screen.getByRole('region', { name: 'Latest personal best' });
+    expect(within(card).getByText(/24 kg × 10 reps/)).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Share' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /2 training days in the last 5 weeks/ })).toBeInTheDocument();
   });
 });

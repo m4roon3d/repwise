@@ -17,6 +17,7 @@ import {
 import { strengthTrends, weeklySessions, toDisplayWeight, weightUnit } from '../services/progress';
 import { LEVEL_LABEL, scoreBaseline } from '../services/baseline';
 import { prepareReportFile } from '../services/images';
+import ProgressHighlights from './ProgressHighlights';
 
 const KG_TO_LB = 2.20462;
 
@@ -157,6 +158,8 @@ export default function ProgressView({ scans, onSaveScan, onDeleteScan, onExtrac
 
   return (
     <div className="panel-stack progress-view">
+      <ProgressHighlights logs={logs} unitSystem={profile.unitSystem} />
+
       {/* ---- Body composition ---- */}
       <section className="card">
         <div className="card-head">

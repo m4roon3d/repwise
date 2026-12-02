@@ -20,7 +20,9 @@ export function weekStart(now = Date.now()) {
 export function nextSession(plan, logs = [], now = Date.now()) {
   const flat = (plan?.weeks || []).flatMap((w, weekIdx) => (w.days || []).map((day, dayIdx) => ({ weekIdx, dayIdx, day, weekNumber: w.week_number || weekIdx + 1 })));
   if (!flat.length) return null;
-  const since = Number(plan.generatedAt) || 0;
+  // generatedAt is an ISO string on plans (a number on some older ones).
+  const g = plan.generatedAt;
+  const since = (typeof g === 'number' ? g : Date.parse(g)) || 0;
   const dates = [...new Set(logs.filter((l) => l.ts >= since).map((l) => dateKey(l.ts)))];
   const doneToday = dates.includes(dateKey(now));
   const done = dates.length;
