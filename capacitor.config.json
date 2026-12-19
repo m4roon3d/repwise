@@ -1,0 +1,8 @@
+{
+  "appId": "com.m4roon3d.repwise",
+  "appName": "Repwise",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}

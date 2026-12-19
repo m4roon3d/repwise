@@ -69,3 +69,13 @@ See `DEPLOY_HANDOVER.md` for one-step Cloudflare Pages and GitHub Pages deployme
 
 ## Credits
 Exercise and background photos come from [free-exercise-db](https://github.com/yuhonas/free-exercise-db), released into the public domain (Unlicense). Photos are resized and stored in `public/photos` and `public/bg`.
+
+## Android app (Capacitor)
+
+The same React app is wrapped as a native Android app with [Capacitor](https://capacitorjs.com). The web build on GitHub Pages is unchanged.
+
+- **Get the APK:** every push to `main` runs *Build Android APK* and publishes the file to the **Android (latest)** release. Open that release on your phone, tap the `.apk`, and allow installs from your browser when asked. PR builds attach the APK as a workflow artifact.
+- **Updates:** builds are signed with a fixed sideload key, so a new APK installs over the old one and keeps your data. (Play Store releases will need a separate upload key.)
+- **Your data:** the app keeps its own storage, separate from the browser PWA. Move data across with Settings → export/import backup.
+- **Local build:** Node 24+, JDK 21 and the Android SDK. `npm run android`, then open `android/` in Android Studio or run `./gradlew assembleDebug` there.
+- **Icons/splash:** `scripts/make-icons.sh`, then `npx capacitor-assets generate --android`.

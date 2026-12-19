@@ -1,0 +1,82 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          # The default list includes the retired 'tools' package, which no longer exists.
+          packages: platform-tools
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build web app and copy into Android project
+        run: |
+          npm run build
+          npx cap sync android
+
+      - name: Build APK
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          export VERSION_NAME="$(node -p "require('../package.json').version")"
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          APK="repwise-${VERSION_NAME}-${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "../$APK"
+          echo "APK=$APK" >> "$GITHUB_ENV"
+          echo "Signing: debug build, fixed sideload key (installs over previous builds)"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APK }}
+          path: ${{ env.APK }}
+          retention-days: 30
+
+      # On main, keep one always-current download link: Releases → "Android (latest)".
+      - name: Publish to "android-latest" release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --yes --cleanup-tag || true
+          gh release create android-latest "$APK" --prerelease \
+            --title "Android (latest)" \
+            --notes "Sideload build from ${GITHUB_SHA::7}. Open this page on your phone, tap the .apk, and allow installs from your browser when Android asks."

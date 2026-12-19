@@ -1,3 +1,5 @@
+import { syncSystemBars } from './native';
+
 // Two looks: Studio (dark, built for the gym floor) and Sage (the original light green). "system" follows the phone.
 const KEY = 'mf_theme_v1';
 export const THEMES = [
@@ -37,5 +39,6 @@ export function applyTheme(id) {
   document.documentElement.dataset.theme = look;
   document.documentElement.style.colorScheme = look === 'studio' ? 'dark' : 'light';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', META[look]);
+  syncSystemBars(look);
   return look;
 }
