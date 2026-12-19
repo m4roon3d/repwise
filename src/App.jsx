@@ -17,6 +17,7 @@ import TodayView from './components/TodayView';
 import YouView from './components/YouView';
 import LiveWorkout from './components/LiveWorkout';
 import { applyTheme, loadTheme, saveTheme } from './services/theme';
+import { onBackButton } from './services/native';
 import { latestLabsForProfile } from './services/labs';
 import { describeBodyCompForPrompt } from './services/bodyComp';
 import { AboutYou, FitnessTest, HealthCheck, InjuryGrid, profileCompleteness } from './components/HealthSections';
@@ -165,6 +166,21 @@ function ProfileApp({ profileId, onSwitch, onAddPerson, onRemovePerson }) {
     return clean;
   };
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Android back: close what is open, then step back to the parent page, then leave the app.
+  const backState = useRef({});
+  backState.current = { settingsOpen, live, tab, hasPlan: !!plan };
+  useEffect(
+    () =>
+      onBackButton(() => {
+        const st = backState.current;
+        if (st.settingsOpen) return setSettingsOpen(false), true;
+        if (st.live) return setLive(null), true;
+        if (YOU_PAGES.has(st.tab) && st.hasPlan) return setTab('you'), true;
+        if (st.tab !== 'today' && st.hasPlan) return setTab('today'), true;
+        return false;
+      }),
+    []
+  );
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState('');
   const [errorMsg, setErrorMsg] = useState('');

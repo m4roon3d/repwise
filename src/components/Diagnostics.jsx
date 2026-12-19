@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { MiniBars } from './TrendChart';
 import { FEATURE_LABELS, clearUsage, estimateCost, loadUsage, summarizeUsage } from '../services/usage';
 import { clearArea, saveOnboarded, storageReport } from '../services/storage';
+import { isNative, shareFileNative } from '../services/native';
 
 const PRICE_KEY = 'mf_price_per_million_v1';
 const fmtNum = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1)}k` : String(Math.round(n)));
@@ -79,9 +80,14 @@ export default function Diagnostics({ apiKey, model, profileName, onDataChanged,
       recentCalls: recent,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const name = `repwise-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
+    if (isNative()) {
+      shareFileNative(blob, name, 'Repwise diagnostics').catch(() => {});
+      return;
+    }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `repwise-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };

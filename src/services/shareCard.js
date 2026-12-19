@@ -1,3 +1,4 @@
+import { isNative, shareFileNative } from './native';
 // A personal-best card sized for an Instagram or WhatsApp story (1080 × 1920), drawn on a canvas so it works offline.
 import { toDisplayWeight, weightUnit } from './progress';
 
@@ -98,6 +99,7 @@ export async function drawShareCard(pr, { unitSystem = 'metric', streakWeeks = 0
 
 /** Opens the phone's share sheet with the image, or downloads it where sharing files isn't supported. */
 export async function shareImage(blob, filename = 'repwise-pb.png') {
+  if (isNative()) return shareFileNative(blob, filename, 'New personal best');
   const file = typeof File !== 'undefined' ? new File([blob], filename, { type: 'image/png' }) : null;
   if (file && navigator.canShare?.({ files: [file] })) {
     await navigator.share({ files: [file], title: 'New personal best' });

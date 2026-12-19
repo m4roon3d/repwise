@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { testGeminiConnection } from '../services/geminiCoach';
 import { exportBackupJson, importBackupJson } from '../services/storage';
+import { isNative, shareFileNative } from '../services/native';
 import { THEMES } from '../services/theme';
 
 const SWATCH = {
@@ -69,13 +70,25 @@ export default function SettingsModal({
     }
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     const json = exportBackupJson();
     const blob = new Blob([json], { type: 'application/json' });
+    const name = `repwise-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    if (isNative()) {
+      try {
+        if ((await shareFileNative(blob, name, 'Repwise backup')) === 'cancelled') return;
+        setStatusType('success');
+        setStatusMsg('Backup ready to save (API key excluded).');
+      } catch {
+        setStatusType('error');
+        setStatusMsg('Could not export the backup.');
+      }
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `repwise-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = name;
     a.click();
     URL.revokeObjectURL(url);
     setStatusType('success');

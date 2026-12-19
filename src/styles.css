@@ -1026,3 +1026,11 @@ input[type='text'], input[type='search'], input[type='password'], input[type='nu
 .fuel-focus { display: flex; flex-direction: column; gap: 8px; }
 .fuel-focus div { display: flex; flex-wrap: wrap; gap: 6px; }
 .fuel-focus div span { padding: 6px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--on-accent-soft); font-size: 0.8rem; font-weight: 500; }
+
+/* ---- Edge-to-edge (Android app, installed PWA) --------------------------------------------------- */
+/* The page draws under the status bar; keep the app bar, its icon button and dialogs clear of it. */
+@media (max-width: 1023px) {
+  .top-bar { padding-top: calc(8px + env(safe-area-inset-top)); }
+  .bottom-nav .nav-exercises { top: calc(8px + env(safe-area-inset-top)); }
+}
+.modal-backdrop { padding-top: calc(16px + env(safe-area-inset-top)); padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
