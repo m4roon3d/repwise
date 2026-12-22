@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { testGeminiConnection } from '../services/geminiCoach';
 import { exportBackupJson, importBackupJson } from '../services/storage';
-import { isNative, shareFileNative } from '../services/native';
+import { exactAlarmStatus, isNative, openExactAlarmSetting, shareFileNative } from '../services/native';
 import { THEMES } from '../services/theme';
 
 const SWATCH = {
@@ -16,6 +16,39 @@ const MODEL_PRESETS = [
   { id: 'gemini-3.1-pro-preview', label: 'gemini-3.1-pro-preview (Deep Reasoning)' },
   { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (Legacy Flash)' },
 ];
+
+/** Android app only: rest alerts land on the second once "Alarms & reminders" is allowed. */
+function RestAlertSetting() {
+  const [exact, setExact] = useState(null);
+  const refresh = () => exactAlarmStatus().then(setExact);
+  useEffect(() => {
+    refresh();
+    const onVis = () => document.visibilityState === 'visible' && refresh();
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+  if (exact === null) return null;
+  return (
+    <>
+      <hr className="divider" />
+      <div className="backup-section">
+        <h3>Rest timer alerts</h3>
+        <p className="muted">
+          {exact
+            ? 'Rest alerts fire on time, even with the screen off.'
+            : 'Rest alerts may arrive a little late with the screen off. Allow "Alarms & reminders" for Repwise to make them exact.'}
+        </p>
+        {!exact && (
+          <div className="button-row">
+            <button type="button" className="secondary-btn" onClick={openExactAlarmSetting}>
+              Allow exact alerts
+            </button>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
 
 export default function SettingsModal({
   open,
@@ -246,6 +279,8 @@ export default function SettingsModal({
             />
           </div>
         </div>
+
+        {isNative() && <RestAlertSetting />}
 
         <hr className="divider" />
         <div className="backup-section">
