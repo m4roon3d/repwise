@@ -59,3 +59,124 @@ export async function shareFileNative(blob, filename, title) {
     throw e;
   }
 }
+
+// ---- Live workout: rest alerts, haptics, screen awake ----------------------------------------------
+
+const REST_ID = 7001;
+const REST_CHANNEL = 'rest-timer';
+let restSetup = null;
+
+/**
+ * One-time prep when a workout starts (a tap, so Android may show its notification prompt):
+ * asks for notification permission and creates a high-importance channel that buzzes.
+ * Resolves whether exact alarms are allowed, so the alert lands on the second rather than a bit late.
+ */
+export function prepareRestAlerts() {
+  if (!isNative()) return Promise.resolve({ notify: false, exact: false });
+  if (!restSetup) {
+    restSetup = (async () => {
+      const { LocalNotifications } = await import('@capacitor/local-notifications');
+      const perm = await LocalNotifications.requestPermissions().catch(() => ({ display: 'denied' }));
+      await LocalNotifications.createChannel({
+        id: REST_CHANNEL,
+        name: 'Rest timer',
+        description: 'Tells you when rest between sets is over',
+        importance: 5,
+        visibility: 1,
+        vibration: true,
+      }).catch(() => {});
+      const exact = await LocalNotifications.checkExactNotificationSetting().catch(() => ({ exact_alarm: 'granted' }));
+      return { notify: perm.display === 'granted', exact: exact.exact_alarm === 'granted' };
+    })().catch(() => {
+      restSetup = null;
+      return { notify: false, exact: false };
+    });
+  }
+  return restSetup;
+}
+
+/** Notification at `endsAt` (ms) for when the app is in the background or the screen is off. */
+export async function scheduleRestAlert(endsAt, nextUp) {
+  if (!isNative() || !(endsAt > Date.now() + 1000)) return;
+  const { notify, exact } = await prepareRestAlerts();
+  if (!notify) return;
+  const { LocalNotifications } = await import('@capacitor/local-notifications');
+  await LocalNotifications.cancel({ notifications: [{ id: REST_ID }] }).catch(() => {});
+  await LocalNotifications.schedule({
+    notifications: [
+      {
+        id: REST_ID,
+        channelId: REST_CHANNEL,
+        title: 'Rest over',
+        body: nextUp ? `Next set: ${nextUp}` : 'Time for your next set',
+        schedule: { at: new Date(endsAt), allowWhileIdle: true },
+        // Never open the "Alarms & reminders" screen mid-workout; exact only if already allowed.
+        isExactNotification: exact,
+        autoCancel: true,
+      },
+    ],
+  }).catch(() => {});
+}
+
+export async function cancelRestAlert() {
+  if (!isNative()) return;
+  const { LocalNotifications } = await import('@capacitor/local-notifications');
+  await LocalNotifications.cancel({ notifications: [{ id: REST_ID }] }).catch(() => {});
+  await LocalNotifications.removeDeliveredNotificationsById({ ids: [REST_ID] }).catch(() => {});
+}
+
+/** Settings: whether rest alerts may fire to the second, and a way to allow it. */
+export async function exactAlarmStatus() {
+  if (!isNative()) return null;
+  const { LocalNotifications } = await import('@capacitor/local-notifications');
+  const r = await LocalNotifications.checkExactNotificationSetting().catch(() => null);
+  return r ? r.exact_alarm === 'granted' : null;
+}
+export async function openExactAlarmSetting() {
+  if (!isNative()) return;
+  const { LocalNotifications } = await import('@capacitor/local-notifications');
+  await LocalNotifications.changeExactNotificationSetting().catch(() => {});
+  restSetup = null;
+}
+
+/** 'tap' when a set is logged, 'done' when rest ends. Falls back to the web vibration API. */
+export function buzz(kind = 'tap') {
+  if (!isNative()) {
+    navigator.vibrate?.(kind === 'done' ? [120, 80, 120] : 30);
+    return;
+  }
+  import('@capacitor/haptics')
+    .then(({ Haptics, ImpactStyle }) =>
+      kind === 'done' ? Haptics.vibrate({ duration: 400 }) : Haptics.impact({ style: ImpactStyle.Medium })
+    )
+    .catch(() => {});
+}
+
+/**
+ * Keep the screen on while a workout is open. Uses the native flag in the app and the
+ * Screen Wake Lock API on the web (re-taken when the tab comes back). Returns a release function.
+ */
+export function keepScreenOn() {
+  if (isNative()) {
+    let on = true;
+    import('@capacitor-community/keep-awake').then(({ KeepAwake }) => on && KeepAwake.keepAwake()).catch(() => {});
+    return () => {
+      on = false;
+      import('@capacitor-community/keep-awake').then(({ KeepAwake }) => KeepAwake.allowSleep()).catch(() => {});
+    };
+  }
+  if (!('wakeLock' in navigator)) return () => {};
+  let lock = null;
+  let active = true;
+  const take = () => {
+    if (!active || document.visibilityState !== 'visible') return;
+    navigator.wakeLock.request('screen').then((l) => (active ? (lock = l) : l.release())).catch(() => {});
+  };
+  document.addEventListener('visibilitychange', take);
+  take();
+  return () => {
+    active = false;
+    document.removeEventListener('visibilitychange', take);
+    lock?.release().catch(() => {});
+  };
+}

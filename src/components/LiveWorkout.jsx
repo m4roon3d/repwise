@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ExercisePhotos from './ExercisePhotos';
 import { EXERCISE_MAP } from '../services/catalogFilter';
+import { buzz, cancelRestAlert, keepScreenOn, prepareRestAlerts, scheduleRestAlert } from '../services/native';
 import { formatWeight, fromDisplayWeight, lastSession, suggestNext, toDisplayWeight, weightUnit } from '../services/progress';
 
 const mmss = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, Math.round(s)) % 60).padStart(2, '0')}`;
@@ -69,9 +70,33 @@ export default function LiveWorkout({ day, weekNumber, logs = [], unitSystem = '
   useEffect(() => {
     if (restEnd && restLeft <= 0) {
       setRestEnd(0);
-      navigator.vibrate?.([120, 80, 120]);
+      if (document.visibilityState === 'visible') buzz('done');
     }
   }, [restLeft, restEnd]);
+
+  // Screen stays on for the whole workout; the rest alert is set up on the first tap that opens it.
+  useEffect(() => {
+    prepareRestAlerts();
+    const release = keepScreenOn();
+    return () => {
+      release();
+      cancelRestAlert();
+    };
+  }, []);
+
+  // Rest alert as a notification only while the app is out of sight (screen off, other app);
+  // in the app the countdown and buzz above do the job. Re-set on +15s, cleared on Skip.
+  const nextUpRef = useRef('');
+  nextUpRef.current = ex?.name || '';
+  useEffect(() => {
+    const sync = () => {
+      if (restEnd && document.visibilityState === 'hidden') scheduleRestAlert(restEnd, nextUpRef.current);
+      else cancelRestAlert();
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, [restEnd]);
 
   useEffect(() => {
     dialogRef.current?.focus();
@@ -114,6 +139,7 @@ export default function LiveWorkout({ day, weekNumber, logs = [], unitSystem = '
       return;
     }
     setDone(sets);
+    buzz('tap');
     if (item.rest_seconds > 0) setRestEnd(Date.now() + item.rest_seconds * 1000);
   };
 
