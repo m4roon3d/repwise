@@ -25,6 +25,7 @@ const KEYS = {
   MEAL_PLAN: 'mf_meal_plan_v1',
   FOOD_LIBRARY: 'mf_food_library_v1',
   WATER: 'mf_water_v1',
+  HEALTH_CONNECT: 'mf_health_connect_v1', // per person: { enabled, lastSync }
   PROFILES: 'mf_profiles_v1', // device-level: [{ id, name }]
   ACTIVE_PROFILE: 'mf_active_profile_v1', // device-level
 };
@@ -294,6 +295,15 @@ export function deleteProfile(id) {
   }
   if (activeProfileId() === id) safeSet(KEYS.ACTIVE_PROFILE, DEFAULT_PROFILE_ID);
   return true;
+}
+
+/** Health Connect sync settings for the current person (Android app). */
+export function loadHealthConnect() {
+  const v = readJson(KEYS.HEALTH_CONNECT, null);
+  return { enabled: !!v?.enabled, lastSync: typeof v?.lastSync === 'string' ? v.lastSync : null };
+}
+export function saveHealthConnect(v) {
+  safeSet(KEYS.HEALTH_CONNECT, JSON.stringify({ enabled: !!v?.enabled, lastSync: v?.lastSync || null }));
 }
 
 export function loadHealthAck() {

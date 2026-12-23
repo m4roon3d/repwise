@@ -1,7 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { testGeminiConnection } from '../services/geminiCoach';
-import { exportBackupJson, importBackupJson } from '../services/storage';
+import { exportBackupJson, importBackupJson, loadHealthConnect } from '../services/storage';
 import { loadBackupStatus, runAutoBackup } from '../services/autoBackup';
+import {
+  connectHealthConnect,
+  disconnectHealthConnect,
+  healthConnectAvailability,
+  healthConnectGranted,
+  openHealthConnect,
+  syncHealthConnect,
+} from '../services/healthSync';
 import { exactAlarmStatus, isNative, openExactAlarmSetting, shareFileNative } from '../services/native';
 import { THEMES } from '../services/theme';
 
@@ -49,6 +57,93 @@ function AutoBackupStatus() {
         </button>
       </div>
     </div>
+  );
+}
+
+/** Android app only: send body scans and workouts to Health Connect, for the person using the app now. */
+function HealthConnectSetting() {
+  const [avail, setAvail] = useState(null);
+  const [state, setState] = useState(() => loadHealthConnect());
+  const [granted, setGranted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const refresh = () => {
+    setState(loadHealthConnect());
+    healthConnectAvailability().then(setAvail);
+    healthConnectGranted().then(setGranted);
+  };
+  useEffect(() => {
+    refresh();
+    const onVis = () => document.visibilityState === 'visible' && refresh();
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+  const run = async (fn) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await fn();
+      if (r?.lastSync) setMsg({ type: 'success', text: `Sent ${r.scans} body scans and ${r.sessions} workouts.` });
+    } catch (e) {
+      setMsg({ type: 'error', text: e?.message || 'Health Connect sync failed.' });
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
+  if (avail === null) return null;
+  const on = state.enabled && granted;
+  return (
+    <>
+      <hr className="divider" />
+      <div className="backup-section">
+        <h3>Health Connect</h3>
+        {avail !== 'available' ? (
+          <p className="muted">
+            {avail === 'needs-update'
+              ? 'Update Health Connect from the Play Store to sync your body scans and workouts.'
+              : 'Health Connect is not available on this phone. On Android 13 or older, install it from the Play Store.'}
+          </p>
+        ) : (
+          <>
+            <p className="muted">
+              {on
+                ? `On for this person. Body scans (weight, body fat, lean mass) and workouts go to Health Connect when you leave the app. ${
+                    state.lastSync ? `Last sync ${new Date(state.lastSync).toLocaleString()}.` : ''
+                  }`
+                : 'Send body scans (weight, body fat, lean mass) and workouts to Health Connect, so Google Fit and other health apps can see them. Turn this on only on the phone owner\'s own profile.'}
+            </p>
+            {msg && <div className={`status-banner status-${msg.type}`}>{msg.text}</div>}
+            <div className="button-row">
+              {on ? (
+                <>
+                  <button type="button" className="secondary-btn" disabled={busy} onClick={() => run(() => syncHealthConnect({ force: true }))}>
+                    {busy ? 'Syncing…' : 'Sync now'}
+                  </button>
+                  <button type="button" className="secondary-btn" onClick={openHealthConnect}>
+                    Manage in Health Connect
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => {
+                      disconnectHealthConnect();
+                      refresh();
+                    }}
+                  >
+                    Turn off
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="secondary-btn" disabled={busy} onClick={() => run(connectHealthConnect)}>
+                  {busy ? 'Connecting…' : 'Connect Health Connect'}
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -321,6 +416,7 @@ export default function SettingsModal({
           {isNative() && <AutoBackupStatus />}
         </div>
 
+        {isNative() && <HealthConnectSetting />}
         {isNative() && <RestAlertSetting />}
 
         <hr className="divider" />

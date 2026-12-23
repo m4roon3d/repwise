@@ -15,6 +15,7 @@ import './styles.css';
 import { applyTheme, loadTheme } from './services/theme';
 import { isNative } from './services/native';
 import { offerRestoreOnFreshInstall, startAutoBackup } from './services/autoBackup';
+import { startHealthSync } from './services/healthSync';
 
 // Paint the saved look before React renders, so there is no flash of the wrong theme.
 applyTheme(loadTheme());
@@ -32,6 +33,7 @@ offerRestoreOnFreshInstall()
   .then(() => {
     applyTheme(loadTheme());
     startAutoBackup();
+    startHealthSync();
     ReactDOM.createRoot(document.getElementById('root')).render(
       <React.StrictMode>
         <App />
