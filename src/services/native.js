@@ -181,3 +181,18 @@ export function keepScreenOn() {
     lock?.release().catch(() => {});
   };
 }
+
+/**
+ * Links into the app (repwise://start from the home screen widget). Calls `cb(url)` for the
+ * link that launched the app and for any that arrive while it runs. Returns an unsubscribe.
+ */
+export function onAppLink(cb) {
+  if (!isNative()) return () => {};
+  CapApp.getLaunchUrl()
+    .then((r) => r?.url && cb(r.url))
+    .catch(() => {});
+  const sub = CapApp.addListener('appUrlOpen', (e) => e?.url && cb(e.url));
+  return () => {
+    sub.then((h) => h.remove()).catch(() => {});
+  };
+}

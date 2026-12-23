@@ -17,7 +17,9 @@ import TodayView from './components/TodayView';
 import YouView from './components/YouView';
 import LiveWorkout from './components/LiveWorkout';
 import { applyTheme, loadTheme, saveTheme } from './services/theme';
-import { onBackButton } from './services/native';
+import { onAppLink, onBackButton } from './services/native';
+import { updateWidget } from './services/widget';
+import { nextSession } from './services/today';
 import { latestLabsForProfile } from './services/labs';
 import { describeBodyCompForPrompt } from './services/bodyComp';
 import { AboutYou, FitnessTest, HealthCheck, InjuryGrid, profileCompleteness } from './components/HealthSections';
@@ -166,6 +168,24 @@ function ProfileApp({ profileId, onSwitch, onAddPerson, onRemovePerson }) {
     return clean;
   };
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Home screen widget: keep it current, and let its Start button open today's session.
+  useEffect(() => {
+    updateWidget(plan, logs);
+  }, [plan, logs]);
+  const linkState = useRef({});
+  linkState.current = { plan, logs };
+  useEffect(
+    () =>
+      onAppLink((url) => {
+        if (!/^repwise:\/\/start/.test(url)) return;
+        const s = nextSession(linkState.current.plan, linkState.current.logs);
+        if (s && !s.doneToday && !s.blockDone) openLive(s.weekIdx, s.dayIdx);
+        else setTab(linkState.current.plan ? 'today' : 'assess');
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
   // Android back: close what is open, then step back to the parent page, then leave the app.
   const backState = useRef({});
   backState.current = { settingsOpen, live, tab, hasPlan: !!plan };
