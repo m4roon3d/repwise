@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { testGeminiConnection } from '../services/geminiCoach';
 import { exportBackupJson, importBackupJson } from '../services/storage';
+import { loadBackupStatus, runAutoBackup } from '../services/autoBackup';
 import { exactAlarmStatus, isNative, openExactAlarmSetting, shareFileNative } from '../services/native';
 import { THEMES } from '../services/theme';
 
@@ -16,6 +17,40 @@ const MODEL_PRESETS = [
   { id: 'gemini-3.1-pro-preview', label: 'gemini-3.1-pro-preview (Deep Reasoning)' },
   { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (Legacy Flash)' },
 ];
+
+/** Android app only: when the automatic backup last ran, and where the visible copy is. */
+function AutoBackupStatus() {
+  const [status, setStatus] = useState(() => loadBackupStatus());
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const now = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      setStatus((await runAutoBackup({ force: true })) || loadBackupStatus());
+    } catch {
+      setErr('Backup failed. Check that the phone has free space.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="autobackup">
+      <p className="muted">
+        <strong>Automatic backup is on.</strong> Everyone's data on this phone (not the API key) is saved whenever you
+        leave the app, to your Google account through Android backup, and a daily copy goes to{' '}
+        {status?.visible ? status.visible.replace(/\/[^/]+$/, '') : 'Documents/Repwise'} (last 7 days).{' '}
+        {status ? `Last saved ${new Date(status.at).toLocaleString()}.` : 'Not saved yet.'}
+      </p>
+      {err && <div className="status-banner status-error">{err}</div>}
+      <div className="button-row">
+        <button type="button" className="secondary-btn" onClick={now} disabled={busy}>
+          {busy ? 'Backing up…' : 'Back up now'}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /** Android app only: rest alerts land on the second once "Alarms & reminders" is allowed. */
 function RestAlertSetting() {
@@ -134,6 +169,11 @@ export default function SettingsModal({
     try {
       const text = await file.text();
       const restored = importBackupJson(text);
+      // An automatic backup can bring back several people and every area: simplest to start fresh.
+      if (restored.fullRestore) {
+        window.location.reload();
+        return;
+      }
       onDataImported(restored);
       setStatusType(restored.skipped?.length ? 'error' : 'success');
       setStatusMsg(
@@ -278,6 +318,7 @@ export default function SettingsModal({
               onChange={handleImportFile}
             />
           </div>
+          {isNative() && <AutoBackupStatus />}
         </div>
 
         {isNative() && <RestAlertSetting />}

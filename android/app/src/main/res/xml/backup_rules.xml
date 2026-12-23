@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Only the app's own JSON snapshot is backed up; WebView databases are
+     left out because a partial copy of them can restore in a broken state. -->
+<full-backup-content>
+    <include domain="file" path="backups/" />
+</full-backup-content>

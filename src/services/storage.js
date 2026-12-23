@@ -6,6 +6,7 @@ import { EXERCISE_MAP, setCustomExercises, sanitizeCustomList } from './catalog'
 import { DEFAULT_DIET, sanitizeDiet } from './nutrition';
 import { sanitizeFoodLog, sanitizeMealPlan, sanitizeFoodLibrary, sanitizeWater } from './food';
 import { sanitizeStyles } from './styles';
+import { isSnapshot, restoreSnapshot } from './autoBackup';
 
 const KEYS = {
   API_KEY: 'mf_byok_gemini_api_key',
@@ -558,6 +559,20 @@ export function importBackupJson(jsonText) {
   const data = JSON.parse(jsonText);
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('Backup file is not a Repwise export.');
+  }
+  // An automatic backup holds every person on the device: put it all back as it was.
+  if (isSnapshot(data)) {
+    restoreSnapshot(data);
+    return {
+      profile: loadProfile(),
+      activePlan: loadPlan(),
+      feedbackHistory: loadFeedbackHistory(),
+      workoutLogs: loadWorkoutLogs(),
+      bodyScans: loadBodyScans(),
+      labReports: loadLabReports(),
+      skipped: [],
+      fullRestore: true,
+    };
   }
   const skipped = [];
   // Exercises first: the profile's likes/dislikes and the plan may refer to them.
