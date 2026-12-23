@@ -22,6 +22,9 @@
             </intent-filter>
         </activity>
 
+        <!-- Rest countdown buttons (+15s, Skip) and the end-of-rest alarm. -->
+        <receiver android:name=".rest.RestTimerReceiver" android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

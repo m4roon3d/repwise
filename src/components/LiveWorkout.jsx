@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ExercisePhotos from './ExercisePhotos';
 import { EXERCISE_MAP } from '../services/catalogFilter';
-import { buzz, cancelRestAlert, keepScreenOn, prepareRestAlerts, scheduleRestAlert } from '../services/native';
+import { buzz, cancelRestAlert, keepScreenOn, onRestChanged, prepareRestAlerts, restTimerEndsAt, scheduleRestAlert } from '../services/native';
 import { formatWeight, fromDisplayWeight, lastSession, suggestNext, toDisplayWeight, weightUnit } from '../services/progress';
 
 const mmss = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, Math.round(s)) % 60).padStart(2, '0')}`;
@@ -84,19 +84,28 @@ export default function LiveWorkout({ day, weekNumber, logs = [], unitSystem = '
     };
   }, []);
 
-  // Rest alert as a notification only while the app is out of sight (screen off, other app);
-  // in the app the countdown and buzz above do the job. Re-set on +15s, cleared on Skip.
+  // In the Android app the rest also runs natively: a lock-screen countdown with +15s / Skip and a
+  // "Rest over" alert when the app is out of sight. Keep both sides in step.
   const nextUpRef = useRef('');
   nextUpRef.current = ex?.name || '';
+  // Only start/move here. Rest running out needs nothing (the native alarm clears itself); an
+  // explicit Skip or moving on cancels it, because a JS tick while the phone is locked must
+  // not cancel the alarm before it rings.
   useEffect(() => {
-    const sync = () => {
-      if (restEnd && document.visibilityState === 'hidden') scheduleRestAlert(restEnd, nextUpRef.current);
-      else cancelRestAlert();
-    };
-    sync();
-    document.addEventListener('visibilitychange', sync);
-    return () => document.removeEventListener('visibilitychange', sync);
+    if (restEnd > Date.now()) scheduleRestAlert(restEnd, nextUpRef.current);
   }, [restEnd]);
+  useEffect(() => {
+    const offChange = onRestChanged((endsAt) => setRestEnd(endsAt));
+    // Buttons pressed while the app slept: read the native timer when we come back.
+    const onVis = () => {
+      if (document.visibilityState === 'visible') restTimerEndsAt().then((endsAt) => setRestEnd((cur) => (cur ? endsAt : cur)));
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      offChange();
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
 
   useEffect(() => {
     dialogRef.current?.focus();
@@ -127,6 +136,7 @@ export default function LiveWorkout({ day, weekNumber, logs = [], unitSystem = '
 
   const next = () => {
     setRestEnd(0);
+    cancelRestAlert();
     if (idx + 1 < items.length) setIdx(idx + 1);
     else setFinished(true);
   };
@@ -257,7 +267,15 @@ export default function LiveWorkout({ day, weekNumber, logs = [], unitSystem = '
                 <strong>{mmss(restLeft)}</strong>
               </div>
               <button type="button" onClick={() => setRestEnd((e) => e + 15000)}>+15s</button>
-              <button type="button" onClick={() => setRestEnd(0)}>Skip</button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRestEnd(0);
+                  cancelRestAlert();
+                }}
+              >
+                Skip
+              </button>
             </div>
           )}
 
