@@ -1,6 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { testGeminiConnection } from '../services/geminiCoach';
-import { exportBackupJson, importBackupJson } from '../services/storage';
+import { exportBackupJson, importBackupJson, loadHealthConnect } from '../services/storage';
+import { loadBackupStatus, runAutoBackup } from '../services/autoBackup';
+import {
+  connectHealthConnect,
+  disconnectHealthConnect,
+  healthConnectAvailability,
+  healthConnectGranted,
+  openHealthConnect,
+  syncHealthConnect,
+} from '../services/healthSync';
 import { exactAlarmStatus, isNative, openExactAlarmSetting, shareFileNative } from '../services/native';
 import { THEMES } from '../services/theme';
 
@@ -16,6 +25,127 @@ const MODEL_PRESETS = [
   { id: 'gemini-3.1-pro-preview', label: 'gemini-3.1-pro-preview (Deep Reasoning)' },
   { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (Legacy Flash)' },
 ];
+
+/** Android app only: when the automatic backup last ran, and where the visible copy is. */
+function AutoBackupStatus() {
+  const [status, setStatus] = useState(() => loadBackupStatus());
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const now = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      setStatus((await runAutoBackup({ force: true })) || loadBackupStatus());
+    } catch {
+      setErr('Backup failed. Check that the phone has free space.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="autobackup">
+      <p className="muted">
+        <strong>Automatic backup is on.</strong> Everyone's data on this phone (not the API key) is saved whenever you
+        leave the app, to your Google account through Android backup, and a daily copy goes to{' '}
+        {status?.visible ? status.visible.replace(/\/[^/]+$/, '') : 'Documents/Repwise'} (last 7 days).{' '}
+        {status ? `Last saved ${new Date(status.at).toLocaleString()}.` : 'Not saved yet.'}
+      </p>
+      {err && <div className="status-banner status-error">{err}</div>}
+      <div className="button-row">
+        <button type="button" className="secondary-btn" onClick={now} disabled={busy}>
+          {busy ? 'Backing up…' : 'Back up now'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Android app only: send body scans and workouts to Health Connect, for the person using the app now. */
+function HealthConnectSetting() {
+  const [avail, setAvail] = useState(null);
+  const [state, setState] = useState(() => loadHealthConnect());
+  const [granted, setGranted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const refresh = () => {
+    setState(loadHealthConnect());
+    healthConnectAvailability().then(setAvail);
+    healthConnectGranted().then(setGranted);
+  };
+  useEffect(() => {
+    refresh();
+    const onVis = () => document.visibilityState === 'visible' && refresh();
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+  const run = async (fn) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await fn();
+      if (r?.lastSync) setMsg({ type: 'success', text: `Sent ${r.scans} body scans and ${r.sessions} workouts.` });
+    } catch (e) {
+      setMsg({ type: 'error', text: e?.message || 'Health Connect sync failed.' });
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
+  if (avail === null) return null;
+  const on = state.enabled && granted;
+  return (
+    <>
+      <hr className="divider" />
+      <div className="backup-section">
+        <h3>Health Connect</h3>
+        {avail !== 'available' ? (
+          <p className="muted">
+            {avail === 'needs-update'
+              ? 'Update Health Connect from the Play Store to sync your body scans and workouts.'
+              : 'Health Connect is not available on this phone. On Android 13 or older, install it from the Play Store.'}
+          </p>
+        ) : (
+          <>
+            <p className="muted">
+              {on
+                ? `On for this person. Body scans (weight, body fat, lean mass) and workouts go to Health Connect when you leave the app. ${
+                    state.lastSync ? `Last sync ${new Date(state.lastSync).toLocaleString()}.` : ''
+                  }`
+                : 'Send body scans (weight, body fat, lean mass) and workouts to Health Connect, so Google Fit and other health apps can see them. Turn this on only on the phone owner\'s own profile.'}
+            </p>
+            {msg && <div className={`status-banner status-${msg.type}`}>{msg.text}</div>}
+            <div className="button-row">
+              {on ? (
+                <>
+                  <button type="button" className="secondary-btn" disabled={busy} onClick={() => run(() => syncHealthConnect({ force: true }))}>
+                    {busy ? 'Syncing…' : 'Sync now'}
+                  </button>
+                  <button type="button" className="secondary-btn" onClick={openHealthConnect}>
+                    Manage in Health Connect
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => {
+                      disconnectHealthConnect();
+                      refresh();
+                    }}
+                  >
+                    Turn off
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="secondary-btn" disabled={busy} onClick={() => run(connectHealthConnect)}>
+                  {busy ? 'Connecting…' : 'Connect Health Connect'}
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
 
 /** Android app only: rest alerts land on the second once "Alarms & reminders" is allowed. */
 function RestAlertSetting() {
@@ -134,6 +264,11 @@ export default function SettingsModal({
     try {
       const text = await file.text();
       const restored = importBackupJson(text);
+      // An automatic backup can bring back several people and every area: simplest to start fresh.
+      if (restored.fullRestore) {
+        window.location.reload();
+        return;
+      }
       onDataImported(restored);
       setStatusType(restored.skipped?.length ? 'error' : 'success');
       setStatusMsg(
@@ -278,8 +413,10 @@ export default function SettingsModal({
               onChange={handleImportFile}
             />
           </div>
+          {isNative() && <AutoBackupStatus />}
         </div>
 
+        {isNative() && <HealthConnectSetting />}
         {isNative() && <RestAlertSetting />}
 
         <hr className="divider" />

@@ -6,6 +6,7 @@ import { EXERCISE_MAP, setCustomExercises, sanitizeCustomList } from './catalog'
 import { DEFAULT_DIET, sanitizeDiet } from './nutrition';
 import { sanitizeFoodLog, sanitizeMealPlan, sanitizeFoodLibrary, sanitizeWater } from './food';
 import { sanitizeStyles } from './styles';
+import { isSnapshot, restoreSnapshot } from './autoBackup';
 
 const KEYS = {
   API_KEY: 'mf_byok_gemini_api_key',
@@ -24,6 +25,7 @@ const KEYS = {
   MEAL_PLAN: 'mf_meal_plan_v1',
   FOOD_LIBRARY: 'mf_food_library_v1',
   WATER: 'mf_water_v1',
+  HEALTH_CONNECT: 'mf_health_connect_v1', // per person: { enabled, lastSync }
   PROFILES: 'mf_profiles_v1', // device-level: [{ id, name }]
   ACTIVE_PROFILE: 'mf_active_profile_v1', // device-level
 };
@@ -295,6 +297,15 @@ export function deleteProfile(id) {
   return true;
 }
 
+/** Health Connect sync settings for the current person (Android app). */
+export function loadHealthConnect() {
+  const v = readJson(KEYS.HEALTH_CONNECT, null);
+  return { enabled: !!v?.enabled, lastSync: typeof v?.lastSync === 'string' ? v.lastSync : null };
+}
+export function saveHealthConnect(v) {
+  safeSet(KEYS.HEALTH_CONNECT, JSON.stringify({ enabled: !!v?.enabled, lastSync: v?.lastSync || null }));
+}
+
 export function loadHealthAck() {
   return safeGet(KEYS.HEALTH_ACK) === '1';
 }
@@ -558,6 +569,20 @@ export function importBackupJson(jsonText) {
   const data = JSON.parse(jsonText);
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('Backup file is not a Repwise export.');
+  }
+  // An automatic backup holds every person on the device: put it all back as it was.
+  if (isSnapshot(data)) {
+    restoreSnapshot(data);
+    return {
+      profile: loadProfile(),
+      activePlan: loadPlan(),
+      feedbackHistory: loadFeedbackHistory(),
+      workoutLogs: loadWorkoutLogs(),
+      bodyScans: loadBodyScans(),
+      labReports: loadLabReports(),
+      skipped: [],
+      fullRestore: true,
+    };
   }
   const skipped = [];
   // Exercises first: the profile's likes/dislikes and the plan may refer to them.

@@ -14,6 +14,8 @@ import '@fontsource/roboto/latin-700.css';
 import './styles.css';
 import { applyTheme, loadTheme } from './services/theme';
 import { isNative } from './services/native';
+import { offerRestoreOnFreshInstall, startAutoBackup } from './services/autoBackup';
+import { startHealthSync } from './services/healthSync';
 
 // Paint the saved look before React renders, so there is no flash of the wrong theme.
 applyTheme(loadTheme());
@@ -25,8 +27,16 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isNative()) {
   });
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+// In the Android app, a reinstall or new phone may bring back a backup: offer it before the first render.
+offerRestoreOnFreshInstall()
+  .catch(() => false)
+  .then(() => {
+    applyTheme(loadTheme());
+    startAutoBackup();
+    startHealthSync();
+    ReactDOM.createRoot(document.getElementById('root')).render(
+      <React.StrictMode>
+        <App />
+      </React.StrictMode>
+    );
+  });

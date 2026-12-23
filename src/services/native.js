@@ -1,6 +1,6 @@
 // Thin layer over Capacitor so the rest of the app stays plain web code.
 // On the web (GitHub Pages PWA) every function here is a no-op.
-import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { Capacitor, SystemBars, SystemBarsStyle, registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 
 export function isNative() {
@@ -62,7 +62,6 @@ export async function shareFileNative(blob, filename, title) {
 
 // ---- Live workout: rest alerts, haptics, screen awake ----------------------------------------------
 
-const REST_ID = 7001;
 const REST_CHANNEL = 'rest-timer';
 let restSetup = null;
 
@@ -95,34 +94,36 @@ export function prepareRestAlerts() {
   return restSetup;
 }
 
-/** Notification at `endsAt` (ms) for when the app is in the background or the screen is off. */
+// Native rest timer (android/.../rest/): a lock-screen countdown with +15s and Skip, and the
+// "Rest over" alert when the app is out of sight. See RestTimerPlugin.java.
+const RestTimer = registerPlugin('RestTimer');
+
+/** Starts (or moves) the lock-screen countdown and end-of-rest alert. */
 export async function scheduleRestAlert(endsAt, nextUp) {
   if (!isNative() || !(endsAt > Date.now() + 1000)) return;
-  const { notify, exact } = await prepareRestAlerts();
-  if (!notify) return;
-  const { LocalNotifications } = await import('@capacitor/local-notifications');
-  await LocalNotifications.cancel({ notifications: [{ id: REST_ID }] }).catch(() => {});
-  await LocalNotifications.schedule({
-    notifications: [
-      {
-        id: REST_ID,
-        channelId: REST_CHANNEL,
-        title: 'Rest over',
-        body: nextUp ? `Next set: ${nextUp}` : 'Time for your next set',
-        schedule: { at: new Date(endsAt), allowWhileIdle: true },
-        // Never open the "Alarms & reminders" screen mid-workout; exact only if already allowed.
-        isExactNotification: exact,
-        autoCancel: true,
-      },
-    ],
-  }).catch(() => {});
+  await prepareRestAlerts();
+  await RestTimer.start({ endsAt: Math.round(endsAt), label: nextUp || '' }).catch(() => {});
 }
 
 export async function cancelRestAlert() {
   if (!isNative()) return;
-  const { LocalNotifications } = await import('@capacitor/local-notifications');
-  await LocalNotifications.cancel({ notifications: [{ id: REST_ID }] }).catch(() => {});
-  await LocalNotifications.removeDeliveredNotificationsById({ ids: [REST_ID] }).catch(() => {});
+  await RestTimer.stop().catch(() => {});
+}
+
+/** When +15s or Skip is tapped on the notification, or rest ends, while the app is open. */
+export function onRestChanged(cb) {
+  if (!isNative()) return () => {};
+  const sub = RestTimer.addListener('restChanged', (e) => cb(Number(e?.endsAt) || 0));
+  return () => {
+    sub.then((h) => h.remove()).catch(() => {});
+  };
+}
+
+/** Current end time held by the native timer (0 = no rest running). */
+export async function restTimerEndsAt() {
+  if (!isNative()) return 0;
+  const r = await RestTimer.getState().catch(() => null);
+  return Number(r?.endsAt) || 0;
 }
 
 /** Settings: whether rest alerts may fire to the second, and a way to allow it. */
@@ -178,5 +179,20 @@ export function keepScreenOn() {
     active = false;
     document.removeEventListener('visibilitychange', take);
     lock?.release().catch(() => {});
+  };
+}
+
+/**
+ * Links into the app (repwise://start from the home screen widget). Calls `cb(url)` for the
+ * link that launched the app and for any that arrive while it runs. Returns an unsubscribe.
+ */
+export function onAppLink(cb) {
+  if (!isNative()) return () => {};
+  CapApp.getLaunchUrl()
+    .then((r) => r?.url && cb(r.url))
+    .catch(() => {});
+  const sub = CapApp.addListener('appUrlOpen', (e) => e?.url && cb(e.url));
+  return () => {
+    sub.then((h) => h.remove()).catch(() => {});
   };
 }
