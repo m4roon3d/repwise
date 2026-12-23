@@ -85,7 +85,7 @@ export async function syncHealthConnect({ force = false } = {}) {
 
 /** Asks for Health Connect access, turns sync on for this person and sends everything. */
 export async function connectHealthConnect() {
-  const r = await HealthSync.requestPermissions();
+  const r = await HealthSync.requestAccess();
   if (!r?.all) throw new Error(r?.any ? 'Some Health Connect permissions were not allowed.' : 'Health Connect access was not allowed.');
   saveHealthConnect({ enabled: true, lastSync: null });
   return syncHealthConnect({ force: true });

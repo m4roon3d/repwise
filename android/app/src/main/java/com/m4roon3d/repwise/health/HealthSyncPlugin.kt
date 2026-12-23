@@ -30,7 +30,7 @@ import org.json.JSONObject
 /**
  * Writes Repwise data to Health Connect: body scans (weight, body fat %, lean mass) and workout
  * sessions. Every record carries a client id, so syncing again updates instead of duplicating.
- * JS: HealthSync.availability(), requestPermissions(), hasPermissions(), syncBody({ scans }),
+ * JS: HealthSync.availability(), requestAccess(), hasPermissions(), syncBody({ scans }),
  * syncWorkouts({ sessions }), openSettings().
  */
 @CapacitorPlugin(name = "HealthSync")
@@ -78,7 +78,7 @@ class HealthSyncPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun requestPermissions(call: PluginCall) {
+    fun requestAccess(call: PluginCall) {
         if (client() == null) return call.reject("Health Connect is not available on this phone")
         val intent = contract.createIntent(context, permissions)
         startActivityForResult(call, intent, "onPermissionResult")
